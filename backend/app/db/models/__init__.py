@@ -7,6 +7,7 @@ from app.db.models.ai import (
     TaskRoute,
 )
 from app.db.models.auth import AuditLog, Invitation, Setting, User, UserSession
+from app.db.models.automation import AutomationRule, AutomationRun, Notification
 from app.db.models.clip import CaptionTemplate, Clip, ClipMetadata, ClipRender, ClipVersion
 from app.db.models.highlight import HighlightCandidate, HighlightRun
 from app.db.models.media import (
@@ -24,6 +25,9 @@ from app.db.models.transcript import Speaker, Transcript, TranscriptSegment, Tra
 
 __all__ = [
     "CaptionTemplate",
+    "AutomationRule",
+    "AutomationRun",
+    "Notification",
     "Clip",
     "ClipMetadata",
     "ClipRender",

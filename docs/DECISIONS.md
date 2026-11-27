@@ -474,3 +474,24 @@ The owner does not want GitHub Actions minutes spent on every push. `ci.yml` now
 milestones are verified locally (backend, frontend and browser suites on a real compose stack) and the results are recorded in
 PROGRESS; a green GitHub run is no longer a recorded exit condition unless someone starts one. Nothing in the workflow publishes
 or deploys.
+
+## Milestone 8 decisions (2026-11-27)
+
+### D-072 — Milestone 7 (publishing) is skipped; M8 is built without it — accepted (human's choice)
+The human asked to start M8 while M7 is not built (and wants nothing published anywhere). Consequences: no auto-publish step, no
+per-account auto-publish opt-in, no scheduling of posts. The M8 exit criterion "semi-auto rule runs end to end" is read as: the rule
+runs transcribe -> highlights -> clips -> captions -> metadata -> render and **stops at "ready for approval"** inside OpenClipper.
+The publishing steps in SPEC §6.L are listed in PROGRESS as not built and come back with M7.
+
+### D-073 — Rule modes: manual and semi-automatic only — accepted (human's choice)
+"Fully automatic" would behave exactly like semi-automatic with nothing to publish, so it is **not offered** (honesty rule: a control
+that does not do what it says is hidden). It returns when M7 gives it something to do.
+
+### D-074 — Triggers: new source ready, and schedule — accepted (human's choice)
+"Live session ended" waits for M11. A schedule rule looks for sources in its project that no run has processed yet.
+
+### D-075 — Notification channels: in-app and webhook — accepted (human's choice), closes SPEC §17 item 6
+No SMTP in M8. The webhook goes through the same SSRF guard as direct video links; its URL is a secret (masked in the API).
+### D-076 — An unpriced model call under a spend cap stops the run — accepted (human's choice)
+`ai_usage_logs.cost_est` is NULL when the price is unknown. With a cap set, a hosted call whose price is unknown halts the run with
+the reason; local (Ollama) calls are free and always allowed. Unknown is never counted as zero.
