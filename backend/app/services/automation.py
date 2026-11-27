@@ -421,6 +421,8 @@ async def _begin(
         await _spend_gate(session, step, ctx.now)
 
     if step == "transcribe":
+        if await transcripts.current(session, run.source_id) is not None:
+            return True  # never re-run recognition over a transcript that exists: it may hold someone's edits
         r = await transcripts.request_transcription(
             session, ctx.redis, ctx.settings, user, run.source_id, language=None, model=None, force=False, ip=None
         )
@@ -540,6 +542,8 @@ async def advance(ctx: Ctx, run_id: uuid.UUID) -> None:
         rule = await session.get(AutomationRule, run.rule_id)
         if rule is None:
             return
+        rule_id = rule.id  # read now: a rollback expires every loaded object, and expired ones cannot be read here
+        at_step: str | None = run.step
         try:
             try:
                 user = await _owner(session, rule)
@@ -558,7 +562,7 @@ async def advance(ctx: Ctx, run_id: uuid.UUID) -> None:
                         await session.commit()
                         _send("automation_ready", nid)
                         return
-                    run.step = step
+                    run.step = at_step = step
                     if st.get("current") != step:
                         finished = await _begin(ctx, session, run, rule, user, step)
                         _state(run, current=step)
@@ -572,10 +576,12 @@ async def advance(ctx: Ctx, run_id: uuid.UUID) -> None:
             except AppError as exc:
                 raise Stop("failed", f"{LABEL.get(run.step or '', 'A step')} could not start: {exc.message}") from exc
         except Stop as stop:
-            await session.rollback()
+            await session.rollback()  # expires every loaded object: fetch them again before touching them
             run = await session.get(AutomationRun, run_id, with_for_update=True)
-            assert run is not None
+            rule = await session.get(AutomationRule, rule_id)
+            assert run is not None and rule is not None
             await _cancel_jobs(session, ctx.sync_redis, list((run.state or {}).get("jobs", [])))
+            run.step = at_step  # the rollback undid it: say which step this stopped at
             _finish(run, stop.status, stop.reason)
             kind = "automation_failed" if stop.status == "failed" else "automation_halted"
             word = "failed" if stop.status == "failed" else "was stopped"
@@ -588,7 +594,9 @@ async def advance(ctx: Ctx, run_id: uuid.UUID) -> None:
             log.exception("automation run %s crashed", run_id)
             await session.rollback()
             run = await session.get(AutomationRun, run_id, with_for_update=True)
-            assert run is not None
+            rule = await session.get(AutomationRule, rule_id)
+            assert run is not None and rule is not None
+            run.step = at_step
             _finish(
                 run,
                 "failed",
