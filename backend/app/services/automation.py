@@ -552,9 +552,13 @@ async def advance(ctx: Ctx, run_id: uuid.UUID) -> None:
                     done = list(st.get("done", []))
                     step = al.next_step(list(rule.steps), done)
                     if step is None:
-                        _finish(run, "awaiting_approval")
                         _state(run, current=None)
                         run.step = None
+                        if not st.get("clip_ids"):
+                            _finish(run, "completed")  # nothing was made, so there is nothing to approve
+                            await session.commit()
+                            return
+                        _finish(run, "awaiting_approval")
                         nid = await _notify(
                             session, rule, "automation_ready", f"Ready for approval: {rule.name}",
                             await _summary(session, run), f"/projects/{run.project_id}",

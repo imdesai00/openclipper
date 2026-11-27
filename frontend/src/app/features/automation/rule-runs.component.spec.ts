@@ -83,7 +83,7 @@ describe('RuleRuns', () => {
       });
       expect(buttons(await render([run(s)]))).toEqual(['Retry']);
     }
-    for (const s of ['approved', 'rejected'] as const) {
+    for (const s of ['approved', 'rejected', 'completed'] as const) {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [provideRouter([]), { provide: AutomationApi, useValue: api }],

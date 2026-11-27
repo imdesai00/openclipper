@@ -23,6 +23,7 @@ const STATUS_TEXT: Record<RunStatus, string> = {
   awaiting_approval: 'Waiting for your approval',
   approved: 'Approved',
   rejected: 'Rejected',
+  completed: 'Finished',
   failed: 'Failed',
   halted: 'Stopped',
   cancelled: 'Cancelled',

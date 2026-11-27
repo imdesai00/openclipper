@@ -75,7 +75,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.CheckConstraint(
-            "status in ('running','awaiting_approval','approved','rejected','failed','halted','cancelled')",
+            "status in ('running','awaiting_approval','approved','rejected','completed','failed','halted','cancelled')",
             name="ck_automation_runs_status",
         ),
         sa.ForeignKeyConstraint(["decided_by"], ["users.id"], ondelete="SET NULL"),

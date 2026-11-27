@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base, IdMixin, TimestampMixin
 
 RULE_MODES = ("manual", "semi")  # "auto" is not offered until publishing exists (D-073)
-RUN_STATUSES = ("running", "awaiting_approval", "approved", "rejected", "failed", "halted", "cancelled")
+RUN_STATUSES = ("running", "awaiting_approval", "approved", "rejected", "completed", "failed", "halted", "cancelled")
 TRIGGER_KINDS = ("source_ready", "schedule", "manual")
 
 
@@ -43,7 +43,7 @@ class AutomationRun(IdMixin, TimestampMixin, Base):
         # Duplicate prevention: one rule never processes the same source twice (retry reuses the row).
         UniqueConstraint("rule_id", "source_id", name="uq_automation_runs_rule_source"),
         CheckConstraint(
-            "status in ('running','awaiting_approval','approved','rejected','failed','halted','cancelled')",
+            "status in ('running','awaiting_approval','approved','rejected','completed','failed','halted','cancelled')",
             name="ck_automation_runs_status",
         ),
     )

@@ -246,8 +246,9 @@ async def test_an_unpriced_hosted_model_stops_a_capped_run_before_any_call(env, 
     await c.put(f"{API}/automation/settings", headers=h, json={"max_spend_month": None})
     r = await c.post(f"{API}/automation/runs/{run['id']}/retry", headers=h)
     assert r.status_code == 200
-    done = await drive(live, c, h, rule["id"], {"awaiting_approval"})
+    done = await drive(live, c, h, rule["id"], {"completed"})
     assert done["done"] == ["highlights"] and len(fake.chats()) == 1
+    assert done["clip_ids"] == [] and await notes(live, "automation_ready") == []  # nothing to approve, so no request
 
 
 async def test_emergency_pause_halts_running_work_and_blocks_new_runs(env, red_blue: Path) -> None:  # type: ignore[no-untyped-def]

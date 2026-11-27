@@ -483,7 +483,14 @@ export type RuleBody = Partial<
 };
 
 export type RunStatus =
-  'running' | 'awaiting_approval' | 'approved' | 'rejected' | 'failed' | 'halted' | 'cancelled';
+  | 'running'
+  | 'awaiting_approval'
+  | 'approved'
+  | 'rejected'
+  | 'completed'
+  | 'failed'
+  | 'halted'
+  | 'cancelled';
 
 export interface AutomationRun {
   id: string;
