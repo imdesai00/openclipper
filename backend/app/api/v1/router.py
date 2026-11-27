@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     ai,
     auth,
+    automation,
     clips,
     dashboard,
     features,
@@ -32,5 +33,6 @@ api_router.include_router(media.router)
 api_router.include_router(transcripts.router)
 api_router.include_router(highlights.router)
 api_router.include_router(clips.router)
+api_router.include_router(automation.router)
 api_router.include_router(ai.router)
 api_router.include_router(ws.router)
