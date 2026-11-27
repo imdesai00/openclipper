@@ -446,3 +446,91 @@ export interface DashboardClip {
   source_id: string;
   updated_at: string;
 }
+
+// ---------------------------------------------------------------------------------------------- automation (M8)
+export type RuleMode = 'manual' | 'semi';
+export type AutomationStep = 'transcribe' | 'highlights' | 'clips' | 'metadata' | 'render';
+export type RuleTrigger = { type: 'source_ready' } | { type: 'schedule'; every_minutes: number };
+
+export const AUTOMATION_STEPS: { key: AutomationStep; label: string; needs?: AutomationStep }[] = [
+  { key: 'transcribe', label: 'Transcribe' },
+  { key: 'highlights', label: 'Find highlights' },
+  { key: 'clips', label: 'Make clips', needs: 'highlights' },
+  { key: 'metadata', label: 'Write titles and descriptions', needs: 'clips' },
+  { key: 'render', label: 'Render', needs: 'clips' },
+];
+
+export interface AutomationRule {
+  id: string;
+  project_id: string;
+  name: string;
+  enabled: boolean;
+  mode: RuleMode;
+  trigger: RuleTrigger;
+  steps: AutomationStep[];
+  config: { max_clips: number; min_score: number; platforms: Platform[] };
+  limits: { max_clips_per_day: number | null };
+  include_existing: boolean;
+  last_fired_at: string | null;
+  created_at: string;
+}
+
+export type RuleBody = Partial<
+  Pick<AutomationRule, 'name' | 'enabled' | 'mode' | 'trigger' | 'steps' | 'include_existing'>
+> & {
+  config?: Partial<AutomationRule['config']>;
+  limits?: Partial<AutomationRule['limits']>;
+};
+
+export type RunStatus =
+  'running' | 'awaiting_approval' | 'approved' | 'rejected' | 'failed' | 'halted' | 'cancelled';
+
+export interface AutomationRun {
+  id: string;
+  rule_id: string;
+  rule_name: string | null;
+  project_id: string;
+  source_id: string;
+  source_title: string | null;
+  trigger: 'source_ready' | 'schedule' | 'manual';
+  status: RunStatus;
+  step: AutomationStep | null;
+  step_label: string | null;
+  done: AutomationStep[];
+  clip_ids: string[];
+  notes: string[];
+  reason: string | null;
+  started_at: string;
+  finished_at: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
+export interface AutomationStatus {
+  paused: boolean;
+  pause_reason: string | null;
+  paused_at: string | null;
+}
+
+export interface AutomationSettings extends AutomationStatus {
+  max_spend_day: string | null;
+  max_spend_month: string | null;
+  max_active_runs: number;
+  webhook_configured: boolean;
+  webhook_mask: string | null;
+  spent_day: string;
+  spent_month: string;
+  unpriced_calls_this_month: number;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  created_at: string;
+  read: boolean;
+  webhook_status: 'sent' | 'failed' | null;
+  webhook_error: string | null;
+}

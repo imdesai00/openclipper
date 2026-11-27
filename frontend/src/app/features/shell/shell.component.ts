@@ -14,6 +14,7 @@ import {
 import { AuthService } from '../../core/auth.service';
 import { RealtimeService } from '../../core/realtime.service';
 import { ThemeService } from '../../core/theme.service';
+import { NotificationsBell } from './notifications.component';
 
 @Component({
   selector: 'app-shell',
@@ -29,6 +30,7 @@ import { ThemeService } from '../../core/theme.service';
     LucideLogOut,
     LucideSun,
     LucideMoon,
+    NotificationsBell,
   ],
   template: `
     <div class="min-h-screen md:flex">
@@ -88,6 +90,7 @@ import { ThemeService } from '../../core/theme.service';
             {{ auth.user()?.display_name }}
             <span class="badge ml-1">{{ auth.user()?.role }}</span>
           </span>
+          <app-notifications #bell />
           <button
             type="button"
             class="btn btn-secondary px-2.5"
@@ -104,6 +107,17 @@ import { ThemeService } from '../../core/theme.service';
             <svg lucideLogOut class="size-4" aria-hidden="true"></svg> Sign out
           </button>
         </header>
+        @if (bell.status().paused) {
+          <p
+            class="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+            role="status"
+          >
+            Automation is paused by an admin{{
+              bell.status().pause_reason ? ': ' + bell.status().pause_reason : '.'
+            }}
+            Nothing new will start until it is resumed.
+          </p>
+        }
         <main class="flex-1 p-4 md:p-8"><router-outlet /></main>
       </div>
     </div>

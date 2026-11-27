@@ -52,11 +52,16 @@ interface UploadItem {
       >
       <div class="mt-1 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold tracking-tight">{{ p.name }}</h1>
-        @if (p.my_role === 'owner') {
-          <button type="button" class="btn btn-secondary" (click)="deleteDlg().open()">
-            Delete project
-          </button>
-        }
+        <div class="flex gap-2">
+          <a [routerLink]="['/projects', p.id, 'automation']" class="btn btn-secondary"
+            >Automation</a
+          >
+          @if (p.my_role === 'owner') {
+            <button type="button" class="btn btn-secondary" (click)="deleteDlg().open()">
+              Delete project
+            </button>
+          }
+        </div>
       </div>
 
       @if (canWrite()) {
