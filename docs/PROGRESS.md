@@ -8,8 +8,10 @@
 | 3 | AI providers | **done, with five hosted providers unverified live** (see below) | |
 | 4 | Transcription | **done** (merged; CI green on b18de45) | no diarization (D-046); accuracy measured on generated speech only |
 | 5 | Scene + highlight detection, review UI | **done** (CI green on ee0e135; see below) | a 0.5B local model works but is a poor judge; no default model recommended |
-| 6 | Editor, reframing, captions, render, QC | **done on §16.A steps 1-13 and 15; verified locally, CI not run by choice (D-071)** (D-059) | no auto face tracking, intro/outro, logo, music, translation (D-058); step 14 waits for M10, step 16 for M9; fonts licence open (D-068) |
-| 7–11 | | not started | |
+| 6 | Editor, reframing, captions, render, QC | **done on §16.A steps 1-13 and 15; merged to main (PR #3); CI not run by choice (D-071)** (D-059) | no auto face tracking, intro/outro, logo, music, translation (D-058); step 14 waits for M10, step 16 for M9; fonts licence open (D-068) |
+| 7 | YouTube + Instagram publishing | **skipped by the human's choice** (D-072) | nothing is published anywhere; M8 was built without it |
+| 8 | Automation engine, guardrails, notifications | **done, verified locally; CI not run by choice** (D-071) | no fully-automatic mode, no email, no live trigger; spend cap is checked between steps (D-078) |
+| 9–11 | | not started | |
 
 ## Milestone 1 verification (2026-11-27)
 Exit criteria (SPEC §15): "`docker compose up` is healthy on a clean machine; auth tests pass".
@@ -292,3 +294,45 @@ Exit criterion (SPEC §15): *"MVP acceptance (§16.A) passes."* Read as steps 1-
 
 ### Still open from earlier milestones
 PyAV/GPL licence check (D-045); repository visibility not checked; no admin UI for highlight settings; no default local model recommended (D-005); one unexplained highlight `internal_error`.
+
+## Milestone 8 verification (2026-11-27)
+Exit criterion (SPEC §15): *"Semi-auto rule runs end to end; spend cap halts the run."* Built without M7 (D-072). All verification
+below is local; CI is manual-only by the owner's choice (D-071), so no GitHub run backs it.
+
+| Check | Result | How |
+|---|---|---|
+| **Semi-auto rule runs end to end** | **PASS** | integration test: rule created, video uploaded afterwards, the rule started itself, ran highlights -> clips -> metadata -> final render with real ffmpeg, real Celery workers and Postgres, a scripted model; 2 clips each with a finished render whose quality status is not `fail`, metadata for all three platforms, one "ready for approval" notification, then approval recorded |
+| **Spend cap halts the run** | **PASS** | a priced hosted model (scripted) cost $3.00 on the highlights call; with a $1.00 daily cap the run stopped *before* the metadata call (exactly one request reached the model), said why, notified, and the settings page shows the real spend |
+| Unknown price under a cap | **PASS** | an unpriced hosted model stops the run before any call (zero requests reached it); with the cap removed the same run continues |
+| Daily clip limit | **PASS** | limit 1 with 2 wanted: 1 clip made and a note says so; the next video's run halts "daily limit reached" |
+| Duplicate prevention | **PASS** | second tick starts nothing; a second manual run of the same video is refused (409) |
+| Emergency pause | **PASS** | pausing halts the run in progress and cancels its jobs, blocks new runs and retries, resume allows retry; the banner shows the reason to every signed-in person (browser test) |
+| Failure handling | **PASS** | a model that returns garbage fails the run with the reason, notifies, and Retry completes it |
+| Owner deactivated | **PASS** | the run halts with "no longer has an active account" |
+| Access | **PASS** | viewers cannot create rules; non-members get 404; pause, caps and webhook are admin-only; notifications are private |
+| Webhook | **PASS, delivery to a real service not verified** | URL stored encrypted and shown only as a mask; internal addresses refused; delivery through a mock transport records `sent` or `failed` with a reason that never contains the URL; in the browser a test message reached the bell and the unreachable webhook was reported as failed |
+| Real recognition through a real rule (browser) | **PASS** | a manual run and a self-started run both ended `Finished` with the words in the transcript |
+| Accessibility, CSP | **PASS** | axe on the rule form, runs list, settings card and notification panel; no CSP errors |
+| Backend suite | **492 passed, 26 skipped** | ruff, ruff format, `mypy --strict app` clean; migration 0007 up/down/up and `alembic check` clean |
+| Frontend suite | **139 passed** | lint clean, production build OK |
+| Browser suite, whole, on a fresh stack | **42 passed, 1 skipped** | the skip is the 1 GB upload (needs `E2E_LARGE=1`) |
+
+### Skipped (reported, never counted as passed)
+Ollama-dependent tests, hosted-provider tests (no keys), S3 contract tests (no server), the 1 GB browser upload.
+
+### Found by the tests while building
+Two real bugs (a read of an expired object after a rollback crashed the failure path; a halted run reported the wrong step), one design
+flaw (a run with no clips was asking for approval; it now ends `completed`), an unindexed foreign key (project rule), and the spec's
+own skip check being wrong (`ffmpeg --version`) which silently skipped the first test until fixed.
+
+### Known issues and gaps (M8)
+- **No publishing, no fully-automatic mode, no email, no "live session ended" trigger** (D-072 to D-075).
+- **The spend cap is checked between steps** and can be overshot by one step (D-078). It counts all AI spend.
+- **Triggers are polled** about every 20 s (D-077).
+- **Webhook:** one attempt, no retry; DNS-rebinding window between the check and the send (D-080); never delivered to a real service here.
+- **Highlights, clips, metadata and render are not run through a rule in the container image** (D-081): they are covered by integration tests with a scripted model on the developer machine.
+- **"Approve" does nothing yet** except record the decision (D-079).
+- **Highlight length settings are global** (default 20 to 90 s) and a source shorter than that cannot be clipped by a rule; the run fails with the reason.
+- A rule's step list cannot skip *transcribe* when a source has no transcript and the step is off: it fails with "There are no highlights" or similar.
+- The ready-for-approval notification goes only to the rule's owner; failures go to the owner and every admin.
+- Not run on CI by choice (D-071). Nothing from M8 is pushed.

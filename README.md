@@ -3,9 +3,9 @@
 Self-hosted, open-source AI video clipping: long recordings → short captioned clips, fully local
 (faster-whisper + Ollama) or with your own API keys, drivable from Claude via MCP.
 
-> **Status: Milestone 6 of 11.** What works today: setup wizard, invite-only users, projects, resumable video
+> **Status: Milestone 8 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
 > uploads (multi-GB, survive dropped connections), direct video links, a browser-playable proxy, waveform and
-> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). **There is no publishing, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
+> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). **There is no publishing, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
 > Progress and known gaps: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## Quick start (CPU-only, no accounts needed)
@@ -57,6 +57,18 @@ The captions you see while editing are drawn in the browser and are an approxima
 render use the same code. Titles and descriptions are written by the model you chose under **AI**, one request per platform,
 checked against that platform's limits. Treat the limits as unverified: the official pages could not be read when they were
 recorded ([`docs/DECISIONS.md`](docs/DECISIONS.md) D-064). Nothing is published anywhere.
+
+## Automation
+Under a project, **Automation** holds rules. A rule can start by itself when a video finishes processing (or on a schedule), or only
+when you press **Run on this video**. It can transcribe, find highlights, make up to N clips above a score you set, write titles
+and descriptions, and render them, then it **stops and waits for your approval**. Approving records the decision; nothing is
+published, because publishing is not built. A video that already has a transcript keeps it.
+
+Admins get **Settings > Automation**: an emergency pause (stops everything and cancels work in progress), spend caps per day and
+month, how many runs may go at once, and an optional webhook that is sent failures and stops. Be aware of what the caps are: they
+are checked **between steps**, so one step can go past a cap; a hosted model with no known price cannot be counted, so with a cap
+set it stops the run until you add its price. Details: [`docs/DECISIONS.md`](docs/DECISIONS.md) D-077 to D-081.
+Automation looks for new videos about every 20 seconds.
 
 ## Optional: add videos from YouTube links
 Off by default. Start the extra service with `docker compose --profile ingest up -d`, then switch it on under
