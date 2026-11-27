@@ -379,3 +379,28 @@ rendered clips and renders that failed their checks.
 
 **Image**: the backend image installs `fontconfig`, `fonts-liberation`, `fonts-dejavu-core` and sets `XDG_CACHE_HOME=/tmp/.cache`
 (the app user's home is read-only). Licence question: D-068.
+
+## 20. As built in Milestone 8
+
+Automation engine, guardrails, notifications. Decisions: DECISIONS D-072 to D-081. Publishing (M7) is not built.
+
+**Tables** (migration `0007`): `automation_rules` (project, name, enabled, mode `manual|semi`, `trigger`, `steps`, `config`, `limits`,
+`include_existing`, `last_fired_at`, `created_by`), `automation_runs` (rule, project, source, `trigger_kind`, `status`, `step`, `state`
+jsonb with done steps / job ids / clip ids / notes, `reason`, decision fields; **unique (rule, source)**), `notifications` (user, kind,
+title, body, link, `read_at`, `webhook_status`, `webhook_error`), and `clips.automation_run_id` (set null on delete). Run statuses:
+`running, awaiting_approval, approved, rejected, completed, failed, halted, cancelled`. Global switches live in `settings`
+(`automation`: pause, spend caps, max active runs; `notify`: the encrypted webhook).
+
+**Code**: `services/automation_logic.py` (pure: validation, candidate selection, limits, spend verdict), `automation.py` (rules, runs,
+the engine: `tick`, `advance`, `halt_running`), `automation_settings.py` (pause, caps, spend totals from `ai_usage_logs`),
+`notifications.py` (in-app rows, webhook). `tasks/automation.py` holds the two Celery tasks (`automation.tick` every 20 s, `notify.deliver`)
+and nothing else. The engine calls the same services as the screens (`transcripts`, `highlights`, `clips`, `clip_metadata`) as the rule's
+owner; it adds no processing of its own. Steps: transcribe (skipped when a transcript exists) -> highlights -> clips -> metadata -> render.
+
+**API**: `GET|POST /projects/{id}/automation/rules`, `GET|PUT|DELETE /automation/rules/{id}`, `GET|POST /automation/rules/{id}/runs`,
+`GET /automation/runs/{id}`, `POST /automation/runs/{id}/{cancel,retry,approve,reject}`, `GET /automation/status` (everyone),
+`GET|PUT /automation/settings`, `POST /automation/pause-all`, `POST /automation/resume`, `PUT /automation/webhook`,
+`POST /automation/webhook/test` (admin), `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all`.
+
+**Frontend**: `projects/:id/automation` (rules, rule form, runs with approve/reject/retry/cancel), a bell with unread count and a paused
+banner in the shell (polling every 30 s), and an Automation card in Settings (pause, caps, webhook).

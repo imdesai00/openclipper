@@ -495,3 +495,46 @@ No SMTP in M8. The webhook goes through the same SSRF guard as direct video link
 ### D-076 — An unpriced model call under a spend cap stops the run — accepted (human's choice)
 `ai_usage_logs.cost_est` is NULL when the price is unknown. With a cap set, a hosted call whose price is unknown halts the run with
 the reason; local (Ollama) calls are free and always allowed. Unknown is never counted as zero.
+
+### D-077 — A run is a database row, advanced by a periodic tick — accepted
+There is no long-lived task. `automation.tick` (Celery beat, every 20 s, on the default queue, guarded by a Redis lock so two ticks
+never overlap) starts runs for new sources and moves every run on one step at a time; each step either finishes at once or starts
+the normal jobs and records their ids in `automation_runs.state`. A restart loses nothing. Triggers are found by **polling**, not
+by hooks into the pipeline, so a video is noticed up to about 20 s after it becomes ready. The run acts as **the person who owns
+the rule** through the same services the screens use (their project role limits it; the audit log shows them); if that person is
+deactivated or becomes a viewer the run halts and says so. Whoever switches a rule on becomes its owner.
+
+### D-078 — Guardrails and exactly what they guarantee — accepted
+- **Duplicate prevention:** one run per (rule, video), enforced by a unique constraint. Retry reuses the row and keeps finished steps.
+- **Clips per day (per rule):** counted from clips made by that rule's runs, in UTC days. A run is trimmed to what the limit allows,
+  and halts with the reason when none are allowed. It does not touch clips people made by hand.
+- **Spend caps (global, admin):** the caps count **all** AI spend (not just automation), in USD, UTC day and month. They are checked
+  **between steps**, before any step that can call a model. They stop the next step; they do **not** interrupt a model call or a
+  step in progress, so one step (for example highlights over many parts of a long transcript) can overshoot the cap by its own cost.
+  This is a hard stop on starting work, not a ceiling on every cent.
+- **Unknown price (D-076):** with a cap set, any model in the task's fallback chain whose price is unknown, or any call this period
+  that used tokens at an unknown price, stops the run before the call. Local models are free and always allowed.
+- **Runs at once:** at most `max_active_runs` (default 2, admin setting) so a burst of uploads cannot start everything at once.
+- **Emergency pause:** halts every run in progress, cancels the jobs they have queued or running, starts nothing new, and blocks
+  retry. Resuming does not restart halted runs: a person presses Retry.
+
+### D-079 — What "approval" means before publishing exists — accepted
+Finishing a run that made clips sets it to *waiting for approval* and notifies the rule's owner. Approve or reject records who, when and
+a note, and **does nothing else** (nothing is published, nothing is deleted). A run that made no clips (for example a transcribe-only
+rule) ends as `completed`: there is nothing to approve. A manual rule also stops at approval. The *transcribe* step is skipped when a
+transcript already exists, so automation never replaces a transcript someone has edited.
+
+### D-080 — Webhook delivery and its limits — accepted
+Only things that need attention go to the webhook (failures, stopped runs, pauses, and the test message); "ready for approval" stays in
+the app. One attempt, no retries; the outcome (`sent` or `failed` with a reason) is stored on the notification and shown in the bell. The
+address is checked against the SSRF guard when saved **and again** just before sending, redirects are not followed, and it is stored
+encrypted and shown only as a mask. **Known limit:** the address is resolved once for the check and again by the HTTP client, so a
+hostile DNS server could answer differently the second time (DNS rebinding). Mitigation is only the double check; pinning the
+connection to the checked address is not done. `DIRECT_URL_ALLOW_PRIVATE` also decides whether a webhook may point at a private
+address (self-hosters with a private ntfy need it).
+
+### D-081 — What the browser tests cover, and what they do not — accepted
+The browser suite runs real speech recognition through real rules (button-started and started by themselves), the pause banner, caps,
+the secret webhook and the bell. It does **not** run highlights, clips, metadata and render through a rule in the container: those need a
+model that answers well, and the 0.5B model does not. They are covered by integration tests with a scripted model and real ffmpeg,
+Postgres and Celery workers on the developer machine, and the render itself is covered in the container by the M6 browser test.

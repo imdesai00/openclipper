@@ -85,6 +85,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("rule_id", "source_id", name="uq_automation_runs_rule_source"),
     )
+    op.create_index(op.f("ix_automation_runs_decided_by"), "automation_runs", ["decided_by"], unique=False)
     op.create_index(op.f("ix_automation_runs_project_id"), "automation_runs", ["project_id"], unique=False)
     op.create_index(op.f("ix_automation_runs_rule_id"), "automation_runs", ["rule_id"], unique=False)
     op.create_index(op.f("ix_automation_runs_source_id"), "automation_runs", ["source_id"], unique=False)
@@ -107,6 +108,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_automation_runs_source_id"), table_name="automation_runs")
     op.drop_index(op.f("ix_automation_runs_rule_id"), table_name="automation_runs")
     op.drop_index(op.f("ix_automation_runs_project_id"), table_name="automation_runs")
+    op.drop_index(op.f("ix_automation_runs_decided_by"), table_name="automation_runs")
     op.drop_table("automation_runs")
     op.drop_index(op.f("ix_automation_rules_project_id"), table_name="automation_rules")
     op.drop_index(op.f("ix_automation_rules_created_by"), table_name="automation_rules")
