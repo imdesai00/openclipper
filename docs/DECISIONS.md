@@ -590,3 +590,34 @@ an MCP client following the protocol can show**; a person should run it once wit
 Deleting a project that contained a rendered clip failed with HTTP 500 (the database cascade nulled a render's asset columns after
 its clip version was already gone). `delete_project` now deletes renders and clips explicitly first. A regression test fails without
 the fix (verified) and passes with it. Every earlier test deleted clips, never a whole project that held a render.
+
+## Milestone 10 decisions (2026-11-28)
+
+### D-091 — Retention is off until an admin turns it on — accepted (human's choice)
+SPEC §6.N's defaults (temp files 24 h, failed-job files 7 d, sources 7 d, clips 30 d, thumbnails 30 d) are pre-filled as the suggested
+values, but **nothing is deleted automatically until an admin switches retention on**. A dry run that shows exactly what would go is
+always available. Reason: the defaults would permanently delete an original video a week after upload, and nobody should lose that to a
+default they never saw.
+
+### D-092 — Expired files go to a trash for 7 days and can be restored — accepted (human's choice)
+Retention first *soft-deletes* (the asset is hidden and refused by the media endpoint; the file stays), then, after a grace period
+(default 7 days, admin-adjustable), removes the file and the database row for good. An admin can restore from a **Storage** page during the
+grace period. Every run writes an audit record with what it touched.
+
+### D-093 — What retention covers, and what it does not — accepted
+It acts on **files** (media assets), not on database rows: a source or clip whose files expired keeps its title, transcript, highlights
+and history, and says its files were removed. Policy kinds: `temp`, `failed_job`, `source` (original, proxy, audio, waveform, scene
+data), `clip` (renders, previews, subtitles) and `thumbnail`. **Not built:** SPEC's "transcripts and metadata 90 d". Those are text a person
+may have edited, the captions of existing clips depend on the transcript, and deleting them is not a file cleanup; it needs its own
+decision. It is listed as not built and no control for it is shown.
+
+### D-094 — Leases protect files in use — accepted
+A lease is a row (asset, job, expiry) taken when a job is created, on the source's files the job will read. A lease counts while its job is
+queued or running and it has not expired (24 h safety limit, so a crashed job cannot pin a file forever). Retention never touches a leased
+asset; the dry run lists what it skipped for that reason.
+
+### D-095 — Reading Milestone 10's exit, "§16.B passes" — accepted
+§16.B (steps 17-20) needs accounts or credentials, or features that are not built: 17 needs a hosted-model key, 18-19 need publishing (M7,
+skipped), 20 needs OAuth (D-082). **They cannot pass here and are reported as SKIPPED or not built, never as passed.** M10 is judged on
+§16.A steps 14 (retention dry run and cleanup respecting leases) and 15 (restart persistence), a restore test that is actually run, the
+hardening checks and the load test, and the documentation.

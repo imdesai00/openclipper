@@ -62,7 +62,8 @@ class LocalFilesystemStorage:
 
     def stat(self, key: str) -> ObjectStat | None:
         try:
-            return ObjectStat(size=self._path(key).stat().st_size)
+            st = self._path(key).stat()
+            return ObjectStat(size=st.st_size, modified=st.st_mtime)
         except FileNotFoundError:
             return None
 

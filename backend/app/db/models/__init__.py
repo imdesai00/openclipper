@@ -22,11 +22,13 @@ from app.db.models.media import (
     Upload,
     VideoSource,
 )
+from app.db.models.retention import RetentionPolicy
 from app.db.models.transcript import Speaker, Transcript, TranscriptSegment, TranscriptWord
 
 __all__ = [
     "CaptionTemplate",
     "ApiToken",
+    "RetentionPolicy",
     "McpConfirmation",
     "AutomationRule",
     "AutomationRun",
