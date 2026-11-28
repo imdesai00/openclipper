@@ -3,9 +3,9 @@
 Self-hosted, open-source AI video clipping: long recordings → short captioned clips, fully local
 (faster-whisper + Ollama) or with your own API keys, drivable from Claude via MCP.
 
-> **Status: Milestone 9 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
+> **Status: Milestone 10 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
 > uploads (multi-GB, survive dropped connections), direct video links, a browser-playable proxy, waveform and
-> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). and an **MCP server** so Claude can run the workflow for you with a scoped API token (stdio and HTTP; see [`docs/MCP.md`](docs/MCP.md)). **There is no publishing, no OAuth for Claude custom connectors, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
+> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). and an **MCP server** so Claude can run the workflow for you with a scoped API token (stdio and HTTP; see [`docs/MCP.md`](docs/MCP.md)). Storage cleanup (off until you switch it on, with a trash and restore), backup and restore, and hardened containers are in. **There is no publishing, no OAuth for Claude custom connectors, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
 > Progress and known gaps: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## Quick start (CPU-only, no accounts needed)
@@ -83,6 +83,9 @@ Off by default. Start the extra service with `docker compose --profile ingest up
 from a home internet connection; on a server you will usually hit YouTube's bot check. Uploading a file always works.
 
 ## Documentation
+- **Using it:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) · **Running it:** [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md)
+  (install, upgrade, backup and restore, storage, security, troubleshooting) · all settings: [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)
+  · Claude: [`docs/MCP.md`](docs/MCP.md) · API schema: [`docs/openapi.json`](docs/openapi.json)
 - Spec: [`docs/SPEC.md`](docs/SPEC.md) · Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - Decisions and verified platform facts: [`docs/DECISIONS.md`](docs/DECISIONS.md)
 - Security: [`SECURITY.md`](SECURITY.md) · Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md)

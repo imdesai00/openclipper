@@ -425,3 +425,29 @@ DNS-rebinding protection on), `__main__.py` (`stdio` | `http`). It imports nothi
 Compose service `mcp` (profile `mcp`, published on `127.0.0.1:8765` only).
 
 **Frontend**: `API tokens` page (make, show once with a ready Claude Desktop configuration, list with state and last use, revoke).
+
+## 22. As built in Milestone 10
+
+Retention, backup and restore, hardening, load test, documentation. Decisions: DECISIONS D-091 to D-098. Guide: `docs/ADMIN_GUIDE.md`.
+
+**Tables** (migration `0009`): `retention_policies` (a project's own lifetime for one kind of file; the global policy is in `settings`
+under `retention`) and `video_sources.files_removed_at`. `asset_leases` (already present) is now taken at job creation. Soft delete
+uses the existing `media_assets.deleted_at`.
+
+**Code**: `services/retention_logic.py` (pure: which asset kinds belong to which policy kind, validating a policy, expiry and trash
+timing, quota levels, orphan detection), `services/retention.py` (planning, running with a dry run, trash, restore, orphan sweep,
+quota warnings), `api/v1/storage.py` (admin; plus a project owner's `PUT /projects/{id}/retention`), `tasks/retention.py` (hourly:
+quota check always, cleanup only if enabled). A `files_removed` guard refuses work that needs a video whose files are gone.
+`StorageBackend.stat` now returns the file's modification time so the orphan sweep never touches a file that may be mid-write.
+
+**Operations**: `scripts/backup.sh`, `scripts/restore.sh`, `scripts/restore_test.py`, `scripts/check_secrets.py`,
+`scripts/loadtest.py`, `scripts/gen_docs.py`; Makefile targets `backup`, `restore`, `restore-test`. Backup and restore run as the app user
+and stream the archive, so they need no root and no capabilities.
+
+**Hardening** (compose): application containers drop all capabilities, forbid privilege escalation, use a read-only root and a small
+`/tmp` tmpfs, and have a process cap. nginx: no version, `Permissions-Policy` and `Cross-Origin-Opener-Policy`, access log without
+query strings, media streamed unbuffered, and the API address re-resolved per request (an upgrade that replaced only the API used to
+leave nginx answering 502). API: `Permissions-Policy`, HSTS when `COOKIE_SECURE`, and a redaction layer on every log record.
+
+**Frontend**: an admin **Storage** page (usage, rules, preview, remove, trash, stray files) and a notice on a video whose files were
+removed.
