@@ -2,6 +2,7 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideFolderOpen,
+  LucideKeyRound,
   LucideLayoutDashboard,
   LucideLogOut,
   LucideMoon,
@@ -24,6 +25,7 @@ import { NotificationsBell } from './notifications.component';
     RouterLinkActive,
     LucideLayoutDashboard,
     LucideFolderOpen,
+    LucideKeyRound,
     LucideSettings,
     LucideSparkles,
     LucideUsers,
@@ -55,6 +57,13 @@ import { NotificationsBell } from './notifications.component';
             class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             <svg lucideFolderOpen class="size-4" aria-hidden="true"></svg> Projects
+          </a>
+          <a
+            routerLink="/tokens"
+            routerLinkActive="bg-zinc-100 dark:bg-zinc-800"
+            class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <svg lucideKeyRound class="size-4" aria-hidden="true"></svg> API tokens
           </a>
           @if (auth.isAdmin()) {
             <a

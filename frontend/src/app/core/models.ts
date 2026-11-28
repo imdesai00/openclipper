@@ -541,3 +541,22 @@ export interface AppNotification {
   webhook_status: 'sent' | 'failed' | null;
   webhook_error: string | null;
 }
+
+// ---------------------------------------------------------------------------------------------- API tokens (M9)
+export type TokenScope = 'read' | 'write' | 'delete';
+
+export interface ApiTokenInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: TokenScope[];
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+  revoked: boolean;
+  expired: boolean;
+}
+
+export interface NewApiToken extends ApiTokenInfo {
+  token: string; // shown once, when the token is made
+}

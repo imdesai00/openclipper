@@ -62,6 +62,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/clips/editor.page').then((m) => m.ClipEditorPage),
       },
       {
+        path: 'tokens',
+        title: 'API tokens',
+        loadComponent: () => import('./features/tokens/tokens.page').then((m) => m.TokensPage),
+      },
+      {
         path: 'ai',
         canActivate: [adminGuard],
         title: 'AI',
