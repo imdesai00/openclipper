@@ -24,6 +24,7 @@ def _bearer(ctx: Context) -> str:
 def build_server(cfg: Config, *, per_request_token: bool, rest: Rest | None = None) -> MCPServer:
     """`per_request_token` is True for HTTP (each caller brings their own token) and False for stdio (one person, one token
     from the environment)."""
+    owned = rest is None  # only close what this function made; a client handed in belongs to the caller
     client = rest or Rest(cfg.api_url, cfg.timeout_s)
 
     @contextlib.asynccontextmanager
@@ -31,7 +32,8 @@ def build_server(cfg: Config, *, per_request_token: bool, rest: Rest | None = No
         try:
             yield {}
         finally:
-            await client.aclose()
+            if owned:
+                await client.aclose()
 
     server = MCPServer(
         "OpenClipper",
