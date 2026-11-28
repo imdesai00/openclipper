@@ -107,6 +107,8 @@ async def authenticate(request: Request, session: AsyncSession, settings: Settin
     if user is None or not user.is_active:
         raise unauthorized("Account disabled or removed", "account_disabled")
 
+    # From here on the call is the token's, even if it is refused: attempts are audited, not just successes.
+    request.state.api_token = {"id": str(row.id), "name": row.name, "scopes": list(row.scopes)}
     path = request.url.path.removeprefix("/api/v1")
     if not at.path_allowed(path):
         raise AppError("not_available_to_tokens", "API tokens cannot use this part of OpenClipper.", 403)
@@ -127,7 +129,6 @@ async def authenticate(request: Request, session: AsyncSession, settings: Settin
         ok, retry = True, 0
     if not ok:
         raise AppError("rate_limited", "Too many requests for this token", 429, headers={"Retry-After": str(retry)})
-    request.state.api_token = {"id": str(row.id), "name": row.name, "scopes": list(row.scopes)}
     return user
 
 
