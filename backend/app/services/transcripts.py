@@ -267,6 +267,7 @@ async def request_transcription(
     src = await sources.get_source(session, user, source_id, Need.WRITE)
     if src.status != "ready":
         raise AppError("source_not_ready", "Wait until this video has finished processing before transcribing it.", 409)
+    sources.ensure_files(src)
     if src.has_audio is False:
         raise AppError("no_audio", "This file has no sound to transcribe.", 400)
     try:

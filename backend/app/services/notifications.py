@@ -25,7 +25,9 @@ from app.services import audit
 KEY = "notify"
 AAD = b"notify-webhook"
 # Only things a person has to act on go to the webhook; "ready for approval" stays in the app.
-WEBHOOK_KINDS = frozenset({"automation_failed", "automation_halted", "automation_paused", "webhook_test"})
+WEBHOOK_KINDS = frozenset(
+    {"automation_failed", "automation_halted", "automation_paused", "storage_warning", "webhook_test"}
+)
 
 
 async def _row(session: AsyncSession, *, lock: bool = False) -> Setting | None:

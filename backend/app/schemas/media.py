@@ -97,6 +97,7 @@ class SourceOut(BaseModel):
     has_video: bool = True
     created_at: datetime
     thumbnail_url: str | None = None
+    files_removed_at: datetime | None = None  # set when retention removed this video's files
 
 
 class SourceDetail(SourceOut):

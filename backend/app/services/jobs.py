@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from redis import Redis as SyncRedis
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import JobStage, ProcessingJob, VideoSource
+from app.db.models import AssetLease, JobStage, ProcessingJob, VideoSource
 from app.errors import AppError
 from app.pipeline.registry import ANALYZE, queue_for, stage_names_for_job
 from app.pipeline.runner import CANCEL_KEY, request_cancel
@@ -39,6 +39,21 @@ async def create_job(
     await session.flush()
     for i, name in enumerate(stage_names_for_job(kind, source.kind)):
         session.add(JobStage(job_id=job.id, stage=name, position=i, status="pending"))
+    # Retention must not remove the files this job is about to read, even while it waits in the queue (D-094). The lease
+    # only counts while the job is queued or running, and lapses after a day so a crashed job cannot pin a file forever.
+    held = [
+        a
+        for a in (
+            source.original_asset_id,
+            source.proxy_asset_id,
+            source.audio_asset_id,
+            source.waveform_asset_id,
+            source.scenes_asset_id,
+        )
+        if a
+    ]
+    for asset_id in held:
+        session.add(AssetLease(asset_id=asset_id, job_id=job.id, expires_at=_now() + timedelta(hours=24)))
     await session.flush()
     return job
 

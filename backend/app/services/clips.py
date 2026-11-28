@@ -258,6 +258,7 @@ async def create_clip(
     src = await sources.get_source(session, user, source_id, Need.WRITE)
     if src.status != "ready":
         raise AppError("source_not_ready", "Wait until this video has finished processing.", 409)
+    sources.ensure_files(src)
     templates = await ensure_templates(session)
     if candidate is not None:
         body = {**body, "start_ms": candidate.start_ms, "end_ms": candidate.end_ms}
@@ -481,6 +482,7 @@ async def request_render(
     clip, v, src = await _clip_and_version(session, user, clip_id, Need.WRITE, version)
     if src.status != "ready":
         raise AppError("source_not_ready", "The source video is not ready.", 409)
+    sources.ensure_files(src)
     overrides = dict(v.caption_overrides or {})
     style = ce.merge_style(
         await style_for(session, v.caption_template_id), {k: x for k, x in overrides.items() if k != "enabled"}

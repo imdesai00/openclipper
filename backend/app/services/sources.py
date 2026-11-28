@@ -203,6 +203,7 @@ async def latest_job(session: AsyncSession, source_id: uuid.UUID, kind: str = "a
 
 async def reprocess(session: AsyncSession, user: User, source_id: uuid.UUID, ip: str | None) -> ProcessingJob:
     src = await get_source(session, user, source_id, Need.WRITE)
+    ensure_files(src)
     if await jobs.active_job_exists(session, source_id=source_id):
         raise conflict("job_active", "This source is already being processed")
     job = await jobs.create_analyze_job(session, src, user.id)
@@ -265,3 +266,14 @@ async def delete_source(
             storage.delete(key)
         except Exception:
             log.exception("could not delete stored object", extra={"extra_fields": {"key": key}})
+
+
+def ensure_files(src: VideoSource) -> None:
+    """Refuse work that needs a video whose files retention removed (it keeps its transcript and history)."""
+    if src.files_removed_at is not None:
+        raise AppError(
+            "files_removed",
+            f"This video's files were removed by retention on {src.files_removed_at.date()}. "
+            "An admin can restore them from Storage while they are in the trash, or the video can be uploaded again.",
+            409,
+        )
