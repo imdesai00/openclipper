@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from redis import Redis as SyncRedis
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AssetLease, JobStage, ProcessingJob, VideoSource
@@ -125,6 +125,7 @@ async def cancel_job(
     )
     if job.status == "queued":  # nothing running yet: cancel right away
         job.status, job.finished_at = "cancelled", _now()
+        await session.execute(delete(AssetLease).where(AssetLease.job_id == job.id))
         await session.execute(
             update(JobStage).where(JobStage.job_id == job.id, JobStage.status == "pending").values(status="cancelled")
         )

@@ -180,6 +180,7 @@ async def _fail(
         stage.error_code, stage.error_message = code, message[:2000]
         job.status = "cancelled" if cancelled else "failed"
         job.finished_at, job.error_code, job.error_message = now, code, message[:2000]
+        await s.execute(sa_delete(AssetLease).where(AssetLease.job_id == job.id))  # the job is over: its files are free
         if job.kind == ANALYZE:
             source.status = "failed"
             source.error_code, source.error_message = code, message[:2000]
@@ -407,6 +408,7 @@ async def _finish_if_last(
     ).first()
     if remaining is None:
         job.status, job.finished_at = "succeeded", _now()
+        await s.execute(sa_delete(AssetLease).where(AssetLease.job_id == job.id))  # the job is over: its files are free
         if job.kind == ANALYZE:
             source.status = "ready"
     await s.commit()

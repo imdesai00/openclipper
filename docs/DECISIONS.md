@@ -646,3 +646,9 @@ audit (pip-audit, npm audit: none known on 2026-11-28); a repository and log sec
 penetration test; fuzzing of the upload and media parsers beyond ffprobe validation; a review of the Ollama container; a threat model
 for the optional YouTube download worker beyond the SSRF guard. `SECURITY.md` says the project has had no independent review, and it
 still has not.
+
+### D-099 — Job leases are released when the job ends — accepted
+D-094 said a lease only counts while its job is queued or running and lapses after a day. The older pipeline test also requires that no
+lease row is left behind once a job has ended, so the leases taken at job creation are now deleted when the job succeeds, fails or is
+cancelled (the safety expiry still covers a job that crashes without ending). A retried job is protected by the project-level rule (a
+project with a job queued or running is off limits to retention) and by the runner's own per-stage lease on the original.
