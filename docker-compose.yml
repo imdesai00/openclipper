@@ -5,6 +5,12 @@ x-backend: &backend
   build: { context: ./backend, target: runtime }
   image: openclipper-backend:dev
   restart: unless-stopped
+  # Hardening (docs/SECURITY.md): no privilege escalation, no Linux capabilities, a read-only root filesystem (data lives in
+  # the volumes; /tmp is a small memory-backed scratch area) and a cap on processes so a runaway cannot fork the host to death.
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp:size=512m,mode=1777"]
   env_file: .env
   environment: &backend-env
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-openclipper}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-openclipper}
@@ -15,6 +21,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-openclipper}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -32,6 +39,7 @@ services:
   redis:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     command: ["valkey-server", "--appendonly", "yes", "--save", "60", "1"]
     volumes: [redisdata:/data]
     healthcheck:
@@ -81,7 +89,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
-    deploy: { resources: { limits: { cpus: "1.0", memory: 1g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.0", memory: 1g } } }
 
   worker-media:
     <<: *backend
@@ -96,7 +104,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    deploy: { resources: { limits: { cpus: "3.0", memory: 3g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "3.0", memory: 3g } } }
 
   # Speech recognition (faster-whisper). Its own image because it carries the ASR libraries; no model is baked in.
   # An admin picks the model under Settings > Speech; it downloads once into the `asrmodels` volume.
@@ -115,7 +123,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-    deploy: { resources: { limits: { cpus: "4.0", memory: 4g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "4.0", memory: 4g } } }
 
   # Highlight detection: one model call per transcript window, through whichever provider you routed the "highlight" task to.
   # Same image as the API; it only needs to reach the model server (the included Ollama, or your hosted provider).
@@ -135,7 +143,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    deploy: { resources: { limits: { cpus: "1.0", memory: 1g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.0", memory: 1g } } }
 
   worker-default:
     <<: *backend
@@ -149,7 +157,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    deploy: { resources: { limits: { cpus: "1.0", memory: 1g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.0", memory: 1g } } }
 
   beat:
     <<: *backend
@@ -163,7 +171,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    deploy: { resources: { limits: { cpus: "0.5", memory: 256m } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "0.5", memory: 256m } } }
 
   # ---- Optional: link downloads through yt-dlp. Start with `docker compose --profile ingest up -d`.
   # Off by default (DECISIONS D-010). It is also switched off in the app until an admin enables it.
@@ -173,6 +181,10 @@ services:
     build: { context: ./backend, target: ingest }
     image: openclipper-ingest:dev
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
     command: ["celery", "-A", "app.tasks.celery_app:celery_app", "worker", "-Q", "ingest", "-c", "1", "-n", "ingest@%h", "--loglevel=INFO"]
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-openclipper}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-openclipper}
@@ -191,13 +203,18 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-    deploy: { resources: { limits: { cpus: "1.5", memory: 2g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.5", memory: 2g } } }
     networks: [internal]
 
   frontend:
     build: { context: ./frontend }
     image: openclipper-frontend:dev
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    pids_limit: 1024
     ports: ["${HTTP_PORT:-8080}:8080"]
     depends_on:
       api: { condition: service_healthy }
@@ -215,6 +232,11 @@ services:
     build: { context: ./mcp }
     image: openclipper-mcp:dev
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    pids_limit: 1024
     environment:
       OPENCLIPPER_URL: http://api:8000
       OPENCLIPPER_PUBLIC_URL: ${MCP_PUBLIC_URL:-http://127.0.0.1:${HTTP_PORT:-8080}}

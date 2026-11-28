@@ -274,3 +274,18 @@ async def test_a_signed_in_person_still_deletes_with_the_typed_name_only(env) ->
     assert wrong.status_code == 400
     r = await c.request("DELETE", f"{API}/projects/{pid}", headers=h, json={"confirm_name": "Typed"})
     assert r.status_code == 204  # the screen has its own confirmation; the second step is only for tokens
+
+
+async def test_every_response_carries_the_security_headers(env) -> None:  # type: ignore[no-untyped-def]
+    c, h, live = env
+    r = await c.get(f"{API}/health/live")
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
+    assert (
+        r.headers["referrer-policy"] == "no-referrer"
+        and "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    )
+    assert r.headers["permissions-policy"].startswith("camera=()")
+    secure = live.app.state.settings.cookie_secure  # HSTS only when the site is served over HTTPS
+    assert ("strict-transport-security" in r.headers) == secure
+    denied = await c.get(f"{API}/projects")  # errors carry them too
+    assert denied.status_code == 401 and denied.headers["x-content-type-options"] == "nosniff"
