@@ -553,3 +553,40 @@ argument anywhere, which keeps CLAUDE.md's "no user-controlled filesystem paths"
 ### D-084 — Publishing tools are not offered — accepted (follows D-072)
 `publish_clip` and `schedule_clip` do not exist because publishing is not built. The two-step confirmation is built and enforced for
 `delete_project`, and is ready for the publishing tools when M7 exists. There is no `publish` token scope yet.
+
+### D-085 — API tokens: what they are and the limits that make them safe to hand to an AI — accepted
+Format `ocp_` + 32 random bytes; only a SHA-256 hash is stored; the first ten characters are kept to recognise it; shown once.
+Scopes `read`, `write`, `delete`, matched to the HTTP method (GET, POST/PUT/PATCH, DELETE); none implies another. Expiry is
+required (1 to 365 days, default 90): **no permanent tokens**. A token acts as its owner and the services' role checks still apply, so
+a viewer's token cannot write whatever its scopes say. Deactivating the owner ends their tokens at once. Tokens are limited to
+**an allow-list of endpoints** (projects, sources, jobs, highlights, clips, templates, dashboard, usage, automation rules and runs,
+notifications, confirmations); sign-in, users, tokens (so a token cannot make tokens), AI providers and keys, settings, the pause,
+webhooks, uploads and the live socket need a signed-in session. Allow-list rather than deny-list on purpose: a new endpoint is out of
+reach for tokens until someone decides otherwise. Rate limit 120/minute per token (`API_TOKEN_RATE_LIMIT_PER_MINUTE`).
+
+### D-086 — Audit of tool calls is written by the API, not the MCP server — accepted
+The MCP server has no database access (SPEC), so the API records every token-authenticated request, allowed or refused, as an
+`audit_logs` row with `actor_kind = mcp`, the tool name (from an `X-MCP-Tool` header the MCP server sets), method, route, status and
+token id and name. No query string, body or token is stored. **Limit:** the tool name is whatever the caller says, so a client that
+calls the REST API directly with a token can label calls as it likes; the token id and the route are the facts.
+
+### D-087 — Two-step confirmation is enforced by the API — accepted
+`POST /confirmations` (action, target) says exactly what would happen and returns a code bound to one person, one action, one target;
+single use; five minutes (`mcp_confirmations`). A token calling `DELETE /projects/{id}` without a valid code gets 403
+`confirmation_required`. A signed-in person is unaffected (the screen asks for the typed name). Only `delete_project` exists now; the
+mechanism is general for the publishing actions M7 will add.
+
+### D-088 — Four tools beyond SPEC §6.M, and two left out — accepted
+Added because the workflow cannot be completed without them: `list_sources`, `get_highlights`, `get_clip`, `get_metadata`. Left out:
+`publish_clip` and `schedule_clip` (D-084). `get_storage_report` reports totals the dashboard already has, not per-project sizes.
+
+### D-089 — The MCP SDK and what Claude Desktop is verified against — accepted
+`mcp` 2.3.0 (MIT), pinned; its API differs from the 1.x SDK most documentation describes (`MCPServer`, snake_case result fields).
+The server is verified with **the SDK's own client**, over stdio and Streamable HTTP, not with Claude Desktop, which cannot be run in
+the build environment. SPEC §15's M9 exit ("Claude Desktop runs the MVP workflow through tools") is therefore **met only as far as
+an MCP client following the protocol can show**; a person should run it once with Claude Desktop and report.
+
+### D-090 — A bug the MCP test found in Milestone 6 — fixed
+Deleting a project that contained a rendered clip failed with HTTP 500 (the database cascade nulled a render's asset columns after
+its clip version was already gone). `delete_project` now deletes renders and clips explicitly first. A regression test fails without
+the fix (verified) and passes with it. Every earlier test deleted clips, never a whole project that held a render.

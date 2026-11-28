@@ -49,25 +49,24 @@ def run(cmd: list[str], cwd: Path) -> str:
 
 
 def python_rows() -> list[tuple[str, str, str]]:
-    # --extra asr: the speech worker image ships these too (see the Dockerfile `asr` target)
-    out = run(["uv", "export", "--no-dev", "--extra", "asr", "--frozen", "--no-hashes", "--no-emit-project"],
-              ROOT / "backend")
-    names = sorted({m.group(1).lower() for m in re.finditer(r"^([A-Za-z0-9_.\-]+)==", out, re.M)})
-    venv_site = next((ROOT / "backend/.venv/lib").glob("python3.*/site-packages"))
-    dists = {d.metadata["Name"].lower().replace("_", "-"): d
-             for d in metadata.distributions(path=[str(venv_site)])}
-    rows = []
-    for n in names:
-        d = dists.get(n.replace("_", "-"))
-        if d is None:  # platform-specific / optional, not installed on Linux: not part of what ships
-            continue
-        lic = d.metadata.get("License-Expression") or d.metadata.get("License") or ""
-        if not lic or len(lic) > 80:
-            cls = [c.split("::")[-1].strip() for c in d.metadata.get_all("Classifier") or []
-                   if c.startswith("License ::")]
-            lic = "; ".join(cls) or lic.splitlines()[0][:80] if lic else "UNKNOWN"
-        rows.append((n, d.version, lic.strip()))
-    return rows
+    """Runtime packages of every Python image we build: the backend (with the speech extra, see the Dockerfile `asr`
+    target) and the MCP server. A package in both is listed once."""
+    seen: dict[str, tuple[str, str, str]] = {}
+    for project, extra in (("backend", ["--extra", "asr"]), ("mcp", [])):
+        out = run(["uv", "export", "--no-dev", *extra, "--frozen", "--no-hashes", "--no-emit-project"], ROOT / project)
+        names = sorted({m.group(1).lower() for m in re.finditer(r"^([A-Za-z0-9_.\-]+)==", out, re.M)})
+        venv_site = next((ROOT / project / ".venv/lib").glob("python3.*/site-packages"))
+        dists = {d.metadata["Name"].lower().replace("_", "-"): d for d in metadata.distributions(path=[str(venv_site)])}
+        for n in names:
+            d = dists.get(n.replace("_", "-"))
+            if d is None:  # platform-specific / optional, not installed on Linux: not part of what ships
+                continue
+            lic = d.metadata.get("License-Expression") or d.metadata.get("License") or ""
+            if not lic or len(lic) > 80:
+                cls = [c.split("::")[-1].strip() for c in d.metadata.get_all("Classifier") or [] if c.startswith("License ::")]
+                lic = "; ".join(cls) or lic.splitlines()[0][:80] if lic else "UNKNOWN"
+            seen.setdefault(n, (n, d.version, lic.strip()))
+    return sorted(seen.values())
 
 
 def npm_rows() -> list[tuple[str, str, str]]:

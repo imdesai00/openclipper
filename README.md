@@ -3,9 +3,9 @@
 Self-hosted, open-source AI video clipping: long recordings → short captioned clips, fully local
 (faster-whisper + Ollama) or with your own API keys, drivable from Claude via MCP.
 
-> **Status: Milestone 8 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
+> **Status: Milestone 9 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
 > uploads (multi-GB, survive dropped connections), direct video links, a browser-playable proxy, waveform and
-> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). **There is no publishing, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
+> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). and an **MCP server** so Claude can run the workflow for you with a scoped API token (stdio and HTTP; see [`docs/MCP.md`](docs/MCP.md)). **There is no publishing, no OAuth for Claude custom connectors, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
 > Progress and known gaps: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## Quick start (CPU-only, no accounts needed)
@@ -69,6 +69,13 @@ month, how many runs may go at once, and an optional webhook that is sent failur
 are checked **between steps**, so one step can go past a cap; a hosted model with no known price cannot be counted, so with a cap
 set it stops the run until you add its price. Details: [`docs/DECISIONS.md`](docs/DECISIONS.md) D-077 to D-081.
 Automation looks for new videos about every 20 seconds.
+
+## Claude (MCP)
+Make a token under **API tokens**, then follow [`docs/MCP.md`](docs/MCP.md) to connect Claude Desktop (stdio) or start the optional
+HTTP server (`docker compose --profile mcp up -d mcp`). A token acts as you, with only the permissions you tick, can reach only the
+workflow (not accounts, keys or settings), lasts at most a year, and every call is recorded. Deleting a project through Claude always
+takes two steps. **Not verified here:** Claude Desktop itself (the server is tested with the MCP SDK's own client) and Claude custom
+connectors, which need OAuth that OpenClipper does not have.
 
 ## Optional: add videos from YouTube links
 Off by default. Start the extra service with `docker compose --profile ingest up -d`, then switch it on under

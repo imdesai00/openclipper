@@ -404,3 +404,24 @@ owner; it adds no processing of its own. Steps: transcribe (skipped when a trans
 
 **Frontend**: `projects/:id/automation` (rules, rule form, runs with approve/reject/retry/cancel), a bell with unread count and a paused
 banner in the shell (polling every 30 s), and an Automation card in Settings (pause, caps, webhook).
+
+## 21. As built in Milestone 9
+
+MCP server, API tokens, confirmations, audit of tool calls. Decisions: DECISIONS D-082 to D-090. Guide: `docs/MCP.md`.
+
+**Tables** (migration `0008`): `api_tokens` (user, name, SHA-256 hash, prefix, scopes, `expires_at` required, `last_used_at`,
+`revoked_at`) and `mcp_confirmations` (user, token, action, target, hash of the code, summary, `expires_at`, `used_at`).
+
+**API side**: `security/api_tokens.py` (pure: token format, scope per HTTP method, the endpoint allow-list), `services/api_tokens.py`
+(create / list / revoke, authenticating a request, the per-token rate limit, audit rows, creating and consuming confirmations),
+`api/v1/tokens.py` (`GET|POST /tokens`, `DELETE /tokens/{id}`, `POST /confirmations`; session-only). `current_user` now accepts either a
+session token or an `ocp_` token; for a token it checks the allow-list, scope and rate limit and marks the request, and the request
+middleware writes the audit row after the response. `DELETE /projects/{id}` asks a token for a valid confirmation code.
+
+**MCP package** (`mcp/`, own `pyproject.toml` and lockfile, image `openclipper-mcp`): `config.py`, `client.py` (the only way it talks to
+OpenClipper: the REST API with the caller's token; errors become short messages), `models.py` (typed results), `tools.py` (21 tools,
+each a thin REST call), `server.py` (stdio: one token from the environment; Streamable HTTP: the caller's own `Authorization` header,
+DNS-rebinding protection on), `__main__.py` (`stdio` | `http`). It imports nothing from `backend/app` and has no database access.
+Compose service `mcp` (profile `mcp`, published on `127.0.0.1:8765` only).
+
+**Frontend**: `API tokens` page (make, show once with a ready Claude Desktop configuration, list with state and last use, revoke).
