@@ -6,6 +6,7 @@ from app.db.models.ai import (
     PriceEntry,
     TaskRoute,
 )
+from app.db.models.api_token import ApiToken, McpConfirmation
 from app.db.models.auth import AuditLog, Invitation, Setting, User, UserSession
 from app.db.models.automation import AutomationRule, AutomationRun, Notification
 from app.db.models.clip import CaptionTemplate, Clip, ClipMetadata, ClipRender, ClipVersion
@@ -25,6 +26,8 @@ from app.db.models.transcript import Speaker, Transcript, TranscriptSegment, Tra
 
 __all__ = [
     "CaptionTemplate",
+    "ApiToken",
+    "McpConfirmation",
     "AutomationRule",
     "AutomationRun",
     "Notification",

@@ -538,3 +538,18 @@ The browser suite runs real speech recognition through real rules (button-starte
 the secret webhook and the bell. It does **not** run highlights, clips, metadata and render through a rule in the container: those need a
 model that answers well, and the 0.5B model does not. They are covered by integration tests with a scripted model and real ffmpeg,
 Postgres and Celery workers on the developer machine, and the render itself is covered in the container by the M6 browser test.
+
+## Milestone 9 decisions (2026-11-28)
+
+### D-082 — Milestone 9 builds stdio and HTTP with API tokens; OAuth is not built — accepted (human's choice)
+The MCP server speaks stdio (Claude Desktop) and Streamable HTTP. HTTP authenticates with the caller's own API token as a bearer;
+there is **no OAuth**, so a Claude *custom connector* (which requires OAuth) cannot be used with it, and SPEC §16.B step 20 is not
+verified and is listed as not built. Anthropic's cloud cannot be reached from the build environment either way.
+
+### D-083 — No server-side path import — accepted (human's choice)
+`add_video_source` takes a direct URL or a YouTube link, or tells the person where to upload. There is no import folder and no path
+argument anywhere, which keeps CLAUDE.md's "no user-controlled filesystem paths" rule intact.
+
+### D-084 — Publishing tools are not offered — accepted (follows D-072)
+`publish_clip` and `schedule_clip` do not exist because publishing is not built. The two-step confirmation is built and enforced for
+`delete_project`, and is ready for the publishing tools when M7 exists. There is no `publish` token scope yet.

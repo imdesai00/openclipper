@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=list, alias="CORS_ORIGINS")
     enable_api_docs: bool = Field(False, alias="ENABLE_API_DOCS")
 
+    api_token_rate_limit_per_minute: int = Field(120, alias="API_TOKEN_RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_ip: int = Field(20, alias="LOGIN_RATE_LIMIT_PER_IP")
     login_rate_limit_per_email: int = Field(8, alias="LOGIN_RATE_LIMIT_PER_EMAIL")
     login_rate_window_seconds: int = Field(300, alias="LOGIN_RATE_WINDOW_SECONDS")

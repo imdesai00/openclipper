@@ -18,6 +18,7 @@ from app.errors import AppError, install_error_handlers
 from app.logging_setup import configure_logging, request_id_var
 from app.security import ratelimit
 from app.security.crypto import Vault
+from app.services import api_tokens as api_tokens_svc
 from app.services.storage import build_storage
 from app.ws.hub import Hub
 
@@ -102,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     resp.headers["X-Request-ID"] = rid
                     return resp
             response = await call_next(request)
+            await api_tokens_svc.record_call(request.app.state.sessionmaker, request, response.status_code)
             response.headers["X-Request-ID"] = rid
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["Referrer-Policy"] = "no-referrer"
