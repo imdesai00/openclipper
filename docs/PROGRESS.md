@@ -12,7 +12,8 @@
 | 7 | YouTube + Instagram publishing | **skipped by the human's choice** (D-072) | nothing is published anywhere; M8 was built without it |
 | 8 | Automation engine, guardrails, notifications | **done, verified locally; CI not run by choice** (D-071) | no fully-automatic mode, no email, no live trigger; spend cap is checked between steps (D-078) |
 | 9 | MCP server, API tokens, confirmation, audit | **done as far as an MCP client can show; Claude Desktop itself not run; no OAuth** (D-082, D-089); verified locally, CI not run by choice | no Claude custom connector, no path import, no publish tools |
-| 10–11 | | not started | |
+| 10 | Retention, backup/restore, hardening, load test, docs | **done on the criteria below; §16.B (17-20) cannot pass here and is reported as SKIPPED / not built** (D-095); verified locally, CI not run by choice | transcripts/metadata retention not built; no independent security review; load numbers are for one 4-core machine |
+| 11 | Live | not started | |
 
 ## Milestone 1 verification (2026-11-27)
 Exit criteria (SPEC §15): "`docker compose up` is healthy on a clean machine; auth tests pass".
@@ -376,3 +377,76 @@ Ollama-dependent tests, hosted-provider tests (no keys), S3 contract tests (no s
 - `get_storage_report` gives totals, not per-project sizes.
 - `httpx` and `httpx2` are both in the MCP image (the SDK uses `httpx2`; our client uses `httpx`).
 - Not run on CI by choice (D-071). Nothing from M8 or M9 is pushed.
+
+## Milestone 10 verification (2026-11-28)
+Exit criterion (SPEC §15): *"§16.B passes; restart persistence verified."* **§16.B cannot pass here** (D-095); the rest is below.
+
+### §16.B (extended), reported as it is
+| Step | Result |
+|---|---|
+| 17 Same workflow with a remote model provider | **SKIPPED**: needs a hosted-model key. The provider code is covered by tests against a scripted server, but no real hosted provider was called. |
+| 18 YouTube publish with approval | **Not built** (Milestone 7 skipped, D-072) |
+| 19 Instagram Reel publish with approval | **Not built** (Milestone 7 skipped, D-072) |
+| 20 Workflow through a remote MCP connector over HTTPS | **Not built / unverified**: needs OAuth (D-082) |
+
+### §16.A steps this milestone owns
+| Check | Result | How |
+|---|---|---|
+| **14 Retention dry run and cleanup respect leases** | **PASS** | 13 integration tests with real files and a real database: off by default; a dry run changes nothing (files, rows, audit); expired files go to the trash (still on disk, no longer served, the video says its files were removed, work needing them is refused); restore brings them back; after the trash period files and rows are gone but the video keeps its transcript; files leased by a queued job are skipped and reported, and free again when the job ends; a lapsed lease does not pin a file; per-project override; failed-job debris never touches the upload; orphan sweep keeps young files; quota warns once per level. **Mutation-checked**: removing the lease protection and the on/off switch each made the intended test fail. |
+| **15 Restart persistence** | **PASS** | every container restarted: same totals (11 projects, 25 videos, 6 clips, same storage bytes), same sign-in, all healthy |
+| Backup and restore | **PASS** | `scripts/restore_test.py` on the hardened stack: real project, uploaded and processed video, clip; backup; database, queue and media volumes **deleted**; fresh empty stack (checked); restore; same password signs in; project, video and clip back; **the video's bytes identical (sha256)**; totals match (10 projects, 24 videos, 6 clips, 101 files); **a new video uploads and processes afterwards**; restore refuses without `--yes`; a corrupted backup is refused and changes nothing. `make backup` refuses while a job runs and can leave out media. |
+
+### Hardening
+| Check | Result | How |
+|---|---|---|
+| Every API operation classified and enforced | **PASS** | 5 matrix tests over all operations in the live OpenAPI: exactly 9 open to anyone, exactly 40 administrator-only, none crash; a signed-in stranger gets 403/404 on all 57 operations naming a project, video, clip, highlight, rule, run, job or token, with real ids and valid bodies; a viewer (and an editor who is only a project viewer) can read but change nothing. **Mutation-checked**: making everyone an owner, and ignoring the project role for writes, each failed the intended test. |
+| Containers | **PASS** | verified on running containers: no capabilities, no new privileges, read-only root (writes to `/app` and `/etc` refused), non-root, process cap; the whole browser suite and the restore test pass on this stack |
+| Headers, CORS, cookies, storage | **PASS** | browser tests: security headers on the app and the API, no nginx version, docs not published, no cross-origin access, refresh cookie httpOnly/SameSite=Strict/path-scoped, no credential in page storage |
+| Dependency audit | **PASS (snapshot)** | `pip-audit` (backend with the speech extra, MCP package), `npm audit` (app production dependencies, test tooling): no known vulnerabilities on 2026-11-28 |
+| Secrets in the repository and in logs | **PASS after fixes** | `scripts/check_secrets.py --logs`: 0 findings in 380 files and 2,797 log lines after the full browser suite. It first **found 73 log lines holding live signed media links and WebSocket tickets** (fixed, D-096). |
+| Secret scanner and log redaction | **PASS** | unit tests: each pattern finds a real-looking secret and leaves ordinary text alone; redaction applies to messages, tracebacks and uvicorn's own loggers |
+
+### Load test (`scripts/loadtest.py`), measured on this machine only
+Machine: 4 CPUs, 15.7 GiB RAM, Linux 6.18, Docker 29.9.3, everything (including the load generator) on the same machine, single API process.
+The API's per-IP rate limit was raised on the test stack (otherwise it answers 429; with the default 600 a minute it rejected ~13,000
+requests in 15 s, which shows the limiter works but measures nothing else).
+
+| Test | Result |
+|---|---|
+| 8 videos of 6 s, 640x360, uploaded at once, processed by the real workers | all 8 ready; first at 10.1 s, median 11.1 s, last 11.6 s (about 41 a minute). This is validation, a playable copy and a waveform: **no transcription**, which is far slower. |
+| Reads, mix of 7 requests, 1 user | 93 answered/s; p50 9 ms, p95 18 ms, p99 29 ms |
+| 4 users | 131/s; p50 28 ms, p95 53 ms, p99 81 ms |
+| 16 users | 133/s; p50 109 ms, p95 216 ms, p99 298 ms |
+| 32 users | 140/s; p50 188 ms, p95 497 ms, p99 706 ms, max 1.2 s |
+
+Reading it: the API stops gaining throughput at about 130-140 requests a second (one process); more users only wait longer. **None
+of this is a capacity plan**: a different machine, a shared load generator, video sizes and transcription would all change it. Nothing was
+tested above 32 users, with long videos, with a GPU, or over many hours.
+
+### Documentation
+`docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`, `docs/CONFIGURATION.md` and `docs/openapi.json` (both generated from the code by
+`scripts/gen_docs.py`), `docs/MCP.md` (earlier), `SECURITY.md` rewritten to what is actually checked, architecture section 22.
+
+### Suites
+Backend **586 passed, 26 skipped** (ruff, ruff format, `mypy --strict app` clean; migration 0009 up/down/up and `alembic check` clean).
+Frontend **152 passed** (lint clean, build OK). MCP package **17 passed**. Browser suite, whole, fresh hardened stack:
+**57 passed, 2 skipped** (the 1 GB upload needs `E2E_LARGE=1`; the highlights-reuse test skips when the 0.5B model returns no clips).
+Skipped backend tests: Ollama, hosted-provider keys, S3 server.
+
+### Found by the tests while building (all fixed)
+- **A real upgrade bug:** rebuilding only the API (what `make up` does after `git pull`) left nginx answering **502** until restarted,
+  because it resolved `api` once at start. nginx now re-resolves; verified by recreating only the API.
+- 73 log lines held live signed links and tickets (D-096).
+- The hardening itself broke the first backup script (root without capabilities cannot read files owned by the app); the backup and
+  restore now run as the app user and stream the archive (the restore test caught it).
+- Job leases were left behind after a job ended (an older test caught it): now released (D-099).
+- The load test first measured the rate limiter instead of the API; the script now reports only answered requests and says when the limiter interfered.
+
+### Known issues and gaps (M10)
+- **Not built:** retention of transcripts and titles (D-093); a screen for a project's own lifetimes (API only); an audit-log screen;
+  encrypted backups; scheduled backups (run `make backup` yourself or from cron); email notifications.
+- **No independent security review**, no fuzzing beyond ffprobe validation (D-098). nginx's error log can print a signed link (D-096).
+- **Load numbers are from one 4-core machine** with the generator on it; nothing above 32 concurrent users; no transcription under load.
+- A backup taken while jobs run is refused unless forced; a forced one may hold a half-written file.
+- Restore replaces everything; there is no partial restore of a single project.
+- Not run on CI by choice (D-071). Nothing from M8, M9 or M10 is pushed.
