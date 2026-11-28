@@ -47,6 +47,7 @@ async def put_policy(body: PolicyIn, request: Request, admin: AdminDep, session:
     if "quota_bytes" in data and data["quota_bytes"] is None:
         data["quota_bytes"] = None  # explicit null clears the limit
     await svc.save_policy(session, admin, data, client_ip(request))
+    await svc.check_quota(session)  # a new limit that is already nearly full warns now, not at the next hourly run
     return await svc.report(session)
 
 
