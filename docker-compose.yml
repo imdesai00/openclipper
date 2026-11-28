@@ -208,6 +208,29 @@ services:
       retries: 10
     networks: [internal, public]
 
+  # Optional MCP server so Claude can drive OpenClipper: `docker compose --profile mcp up -d mcp`. It speaks plain HTTP on
+  # 127.0.0.1 only; each caller sends their own API token (Settings > API tokens). It has no database access.
+  mcp:
+    profiles: ["mcp"]
+    build: { context: ./mcp }
+    image: openclipper-mcp:dev
+    restart: unless-stopped
+    environment:
+      OPENCLIPPER_URL: http://api:8000
+      OPENCLIPPER_PUBLIC_URL: ${MCP_PUBLIC_URL:-http://127.0.0.1:${HTTP_PORT:-8080}}
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8765"
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
+    ports: ["127.0.0.1:${MCP_PORT:-8765}:8765"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8765), 2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
+
 networks:
   internal: {}   # outbound access is needed later (model downloads, platform APIs); no ports published
   public: {}
