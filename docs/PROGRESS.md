@@ -11,7 +11,8 @@
 | 6 | Editor, reframing, captions, render, QC | **done on §16.A steps 1-13 and 15; merged to main (PR #3); CI not run by choice (D-071)** (D-059) | no auto face tracking, intro/outro, logo, music, translation (D-058); step 14 waits for M10, step 16 for M9; fonts licence open (D-068) |
 | 7 | YouTube + Instagram publishing | **skipped by the human's choice** (D-072) | nothing is published anywhere; M8 was built without it |
 | 8 | Automation engine, guardrails, notifications | **done, verified locally; CI not run by choice** (D-071) | no fully-automatic mode, no email, no live trigger; spend cap is checked between steps (D-078) |
-| 9–11 | | not started | |
+| 9 | MCP server, API tokens, confirmation, audit | **done as far as an MCP client can show; Claude Desktop itself not run; no OAuth** (D-082, D-089); verified locally, CI not run by choice | no Claude custom connector, no path import, no publish tools |
+| 10–11 | | not started | |
 
 ## Milestone 1 verification (2026-11-27)
 Exit criteria (SPEC §15): "`docker compose up` is healthy on a clean machine; auth tests pass".
@@ -336,3 +337,42 @@ own skip check being wrong (`ffmpeg --version`) which silently skipped the first
 - A rule's step list cannot skip *transcribe* when a source has no transcript and the step is off: it fails with "There are no highlights" or similar.
 - The ready-for-approval notification goes only to the rule's owner; failures go to the owner and every admin.
 - Not run on CI by choice (D-071). Nothing from M8 is pushed.
+
+## Milestone 9 verification (2026-11-28)
+Exit criterion (SPEC §15): *"Claude Desktop runs the MVP workflow through tools."* **Claude Desktop could not be run here.** What was
+done instead is driving every tool with the MCP SDK's own client (D-089). A person should run it once with Claude Desktop and report.
+
+| Check | Result | How |
+|---|---|---|
+| **The whole workflow through tools only** | **PASS (with the SDK client, not Claude Desktop)** | integration test over stdio: create project, check the video, transcript (kept, not redone), find highlights (scripted model), read them, make a clip, edit it (new version), choose captions and read the SRT, write metadata for 3 platforms, render, poll the job, download the MP4 from the link and **probe it with ffprobe** (h264, 1080x1080), storage and usage reports |
+| Two-step delete | **PASS** | step one deleted nothing; wrong code refused; correct code deleted; the API (not just the tool) refuses a token that skips step one; code is bound to one project and one person, single use, five minutes (each tested) |
+| Tokens and scopes | **PASS** | 24 integration tests: shown once, stored as a hash, read/write/delete each enforced and independent, the allow-list (12 sensitive endpoints refused for an admin's full-scope token), viewer's token cannot write, expired / revoked / deactivated-owner refused at once, rate limit per token, invalid input |
+| Audit | **PASS** | every call (allowed and refused) is an `audit_logs` row with the tool name; neither the token nor any part of it appears anywhere in the log |
+| Stdio and HTTP transports | **PASS** | HTTP: two callers with different tokens on one server see only their own data; no Authorization header is refused; an unknown `Host` header is refused (HTTP 421) |
+| Real container | **PASS** | `scripts/mcp_smoke.py` against the built `mcp` container: 21 tools, create, two-step delete, unknown Host refused, token revoked |
+| Browser (tokens page) | **PASS** | make, shown once with a ready configuration, usable against the real API, cannot write/reach accounts/make tokens, two-step delete, revoke stops it at once; axe clean; no CSP errors |
+| MCP package tests | **17 passed** | the exact REST call each tool makes, input validation before any request, the token never in an error |
+| Backend suite | **520 passed, 26 skipped** | ruff, ruff format, `mypy --strict app` clean (the MCP package is `mypy --strict` clean too); migration 0008 up/down/up and `alembic check` clean |
+| Frontend suite | **145 passed** | lint clean, production build OK |
+| Browser suite, whole, fresh stack | **47 passed, 2 skipped** | skips: the 1 GB upload (needs `E2E_LARGE=1`) and the highlights-reuse test (the 0.5B model returned no clips to reuse) |
+
+### Skipped (reported, never counted as passed)
+Ollama-dependent tests, hosted-provider tests (no keys), S3 contract tests (no server), the two browser tests above.
+
+### Found by the tests while building (all fixed)
+- **A Milestone 6 bug:** deleting a project that held a rendered clip failed with HTTP 500 (D-090). No earlier test deleted a whole
+  project with a render. Regression test added and shown to fail without the fix.
+- Refused calls by a valid token were not audited (only successes were): fixed.
+- The MCP server closed a REST client it had been handed (broke reuse): it now closes only what it made.
+- My transcription tool claimed an existing transcript was kept but the API still needed the speech worker: the tool now checks first.
+
+### Known issues and gaps (M9)
+- **Claude Desktop itself not run** (D-089). **No OAuth**, so no Claude custom connector, and SPEC §16.B step 20 is not verified (D-082).
+- **No `publish_clip` / `schedule_clip`** (D-084); no `publish` scope. The two-step mechanism is ready for them.
+- **No path import and no file upload through a tool** (D-083): Claude sends the person to the project page.
+- The tool name in the audit log is claimed by the caller (D-086); the token id and route are the facts. No screen shows the audit log.
+- A token's rate limit is a fixed one-minute window.
+- The remote-exposure examples (Caddy, Cloudflare Tunnel, Tailscale Funnel) in `docs/MCP.md` were **not tested**.
+- `get_storage_report` gives totals, not per-project sizes.
+- `httpx` and `httpx2` are both in the MCP image (the SDK uses `httpx2`; our client uses `httpx`).
+- Not run on CI by choice (D-071). Nothing from M8 or M9 is pushed.
