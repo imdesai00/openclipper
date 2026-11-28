@@ -156,14 +156,22 @@ def build(server: MCPServer, rest: Rest, cfg: Config, token_of: TokenOf) -> None
         language: Annotated[
             str | None, Field(max_length=10, description="Spoken language code like 'en'; omit to detect it.")
         ] = None,
+        force: Annotated[
+            bool, Field(description="Transcribe again even though a transcript exists (adds a new version).")
+        ] = False,
     ) -> m.Started:
-        """Transcribe the video (speech recognition on this machine). Needed before highlights and captions. If a transcript
-        already exists it is kept, never replaced: your edits are safe."""
-        r = await call(
-            ctx, "start_video_analysis", "POST", f"/sources/{source_id}/transcribe", json={"language": language}
-        )
+        """Transcribe the video (speech recognition on this machine). Needed before highlights and captions. A transcript
+        that already exists is kept and nothing is started, unless you pass force: a person may have edited it."""
+        if not force:
+            try:
+                await call(ctx, "start_video_analysis", "GET", f"/sources/{source_id}/transcript", params={"limit": 1})
+                return m.Started(reused=True, message="This video already has a transcript, so nothing was started.")
+            except ToolError:
+                pass  # no transcript yet (or not readable): go on and let the start request give the real reason
+        r = await call(ctx, "start_video_analysis", "POST", f"/sources/{source_id}/transcribe",
+                       json={"language": language, "force": force})  # fmt: skip
         if r["reused"]:
-            return m.Started(reused=True, message="This video already has a transcript, so nothing was started.")
+            return m.Started(reused=True, message="An identical transcript already exists, so nothing was started.")
         return m.Started(reused=False, message="Transcription started. Poll get_job_status.", job=job(r["job"]))
 
     @server.tool()

@@ -469,3 +469,35 @@ def test_the_libass_size_factor_still_matches_this_machines_libass(font: str, tm
     ink = int(xs[-1] - xs[0] + 1)
     measured_factor = CHROMIUM_INK_W_200PX[font] / ink
     assert abs(measured_factor - ce.ASS_SIZE_FACTOR[font]) / ce.ASS_SIZE_FACTOR[font] < 0.03, (font, measured_factor)
+
+
+async def test_deleting_a_project_with_a_rendered_clip_works_and_removes_every_file(env, red_blue) -> None:  # type: ignore[no-untyped-def]
+    """Found by the MCP test: the database cascade used to fail on a project that had a finished render (HTTP 500)."""
+    from sqlalchemy import update
+
+    from app.db.models import Clip, ProcessingJob
+
+    c, h, pid, live = env
+    sid = await ready_source(c, h, pid, live, red_blue)
+    clip = await new_clip(c, h, sid)
+    done = await render(c, h, clip["id"])
+    assert done["render"]["state"] == "done"
+    async with live.app.state.sessionmaker() as s:
+        keys = list(
+            (await s.execute(select(MediaAsset.storage_key).where(MediaAsset.project_id == uuid.UUID(pid)))).scalars()
+        )
+    assert (
+        any("clip" in k or k.endswith(".mp4") for k in keys) and len(keys) >= 4
+    )  # proxy, waveform, render, thumbnail...
+    async with live.app.state.sessionmaker() as s:
+        await s.execute(
+            update(ProcessingJob).where(ProcessingJob.kind == "transcribe_source").values(status="succeeded")
+        )
+        await s.commit()
+    r = await c.request("DELETE", f"{API}/projects/{pid}", headers=h, json={"confirm_name": "Podcast"})
+    assert r.status_code == 204, r.text
+    async with live.app.state.sessionmaker() as s:
+        for model in (Clip, ClipRender, MediaAsset):
+            assert (await s.execute(select(func.count()).select_from(model))).scalar_one() == 0, model
+    storage = live.app.state.storage
+    assert not [k for k in keys if storage.stat(k)]  # no file left behind
