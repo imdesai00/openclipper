@@ -40,8 +40,8 @@ docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTG
 
 if [ "$has_media" = 1 ]; then
   echo "Replacing stored media..."
-  docker compose run --rm --no-deps -T -u 0 -v "$src:/backup:ro" --entrypoint sh api -c \
-    'rm -rf /data/storage && tar -C /data -xf /backup/storage.tar && chown -R 10001:10001 /data/storage'
+  # As the app user, from stdin: the extracted files are then owned by the app user with no chown, so no root is needed.
+  docker compose run --rm --no-deps -T --entrypoint sh api -c 'rm -rf /data/storage && tar -C /data -xf -' < "$src/storage.tar"
 else
   echo "This backup has no media (made with --no-media): the database is restored; files are not."
 fi

@@ -96,13 +96,13 @@ def upload(token: str, pid: str, path: Path) -> None:
     code, hdr, _, _ = call("POST", "/uploads", token, headers={**tus, "Upload-Length": str(size), "Upload-Metadata": md})
     assert code == 201, code
     loc = hdr["location"]
-    code, _, _, _ = call("PATCH", loc, token, raw=path.read_bytes(), headers={**tus, "Content-Type": "application/offset+octet-stream", "Upload-Offset": "0"})
+    code, _, _, _ = call("PATCH", loc if loc.startswith("http") else URL + loc, token, raw=path.read_bytes(), headers={**tus, "Content-Type": "application/offset+octet-stream", "Upload-Offset": "0"})
     assert code == 204, code
 
 
 def reads(token: str, paths: list[str], workers: int, seconds: float) -> dict[str, object]:
     stop = time.monotonic() + seconds
-    lat: list[float] = []
+    lat: list[float] = []  # only answered requests: a 429 is the rate limiter saying no, not a measurement of the screen
     codes: Counter[int] = Counter()
     lock = threading.Lock()
 
@@ -112,17 +112,21 @@ def reads(token: str, paths: list[str], workers: int, seconds: float) -> dict[st
             code, _, _, dt = call("GET", paths[n % len(paths)], token)
             n += 1
             with lock:
-                lat.append(dt)
                 codes[code] += 1
+                if code == 200:
+                    lat.append(dt)
 
     t0 = time.monotonic()
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(loop, range(workers)))
     wall = time.monotonic() - t0
-    ok = [d for d in lat]
-    return {"concurrency": workers, "requests": len(lat), "rps": round(len(lat) / wall, 1),
-            "p50_ms": round(pct(ok, 0.5) * 1000), "p95_ms": round(pct(ok, 0.95) * 1000), "p99_ms": round(pct(ok, 0.99) * 1000),
-            "max_ms": round(max(ok) * 1000) if ok else None, "status": dict(codes)}
+    ok = lat
+    total = sum(codes.values())
+    return {"concurrency": workers, "answered": len(ok), "answered_per_s": round(len(ok) / wall, 1), "rate_limited_429": codes.get(429, 0),
+            "other_errors": total - len(ok) - codes.get(429, 0),
+            "p50_ms": round(pct(ok, 0.5) * 1000) if ok else None, "p95_ms": round(pct(ok, 0.95) * 1000) if ok else None,
+            "p99_ms": round(pct(ok, 0.99) * 1000) if ok else None, "max_ms": round(max(ok) * 1000) if ok else None,
+            "valid": codes.get(429, 0) < 0.01 * total}
 
 
 def main() -> None:
@@ -180,6 +184,9 @@ def main() -> None:
         r = reads(token, paths, n, args.seconds)
         rows.append(r)
         print(f"[load]    {r}")
+        if not r["valid"]:
+            print("[load]    ^ over 1% of requests were rate limited (HTTP 429): these latencies are NOT a read measurement. "
+                  "Raise API_RATE_LIMIT_PER_MINUTE on this test stack and run again.")
     result["reads"] = rows
     out = Path("loadtest-result.json")
     out.write_text(json.dumps(result, indent=2))

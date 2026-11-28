@@ -214,6 +214,13 @@ def main() -> None:
     check(code == 200 and c["title"] == "Kept clip", "the clip is back")
     _, dash = js("GET", "/dashboard", token)
     check({k: dash[k] for k in ("projects", "sources", "clips")} == counts_before, f"the totals match: {counts_before}")
+    say("6. the restored system can do new work (the restored files must belong to the app, or this fails)")
+    video2 = tmp / "after-restore.mp4"
+    sh("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=3",
+       "-f", "lavfi", "-i", "sine=frequency=330:duration=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(video2))
+    code, p2 = js("POST", "/projects", token, {"name": "After restore"})
+    sid2 = upload(token, p2["id"], video2)
+    check(bool(sid2), "a new video uploads and is processed on the restored stack")
     shutil.rmtree(tmp, ignore_errors=True)
     say("PASSED: a backup brings the data back")
 

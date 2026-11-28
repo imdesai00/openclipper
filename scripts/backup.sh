@@ -44,7 +44,9 @@ dc exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > 
 
 if [ "$media" = "1" ]; then
   echo "Backing up stored media..."
-  dc run --rm --no-deps -T -u "$(id -u):$(id -g)" -v "$out:/backup" --entrypoint tar api -C /data -cf /backup/storage.tar storage
+  # Read as the app user (the files' owner; they are private to it) and stream the archive out, so nothing here needs root,
+  # extra capabilities or write access to this folder from inside the container.
+  dc run --rm --no-deps -T --entrypoint tar api -C /data -cf - storage > "$out/storage.tar"
 fi
 
 head_rev=$(psql_q "select version_num from alembic_version")
