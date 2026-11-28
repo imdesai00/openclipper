@@ -73,6 +73,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/ai/ai.page').then((m) => m.AiPage),
       },
       {
+        path: 'storage',
+        canActivate: [adminGuard],
+        title: 'Storage',
+        loadComponent: () => import('./features/storage/storage.page').then((m) => m.StoragePage),
+      },
+      {
         path: 'settings',
         canActivate: [adminGuard],
         title: 'Settings',

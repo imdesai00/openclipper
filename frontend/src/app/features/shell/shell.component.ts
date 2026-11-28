@@ -2,6 +2,7 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideFolderOpen,
+  LucideHardDrive,
   LucideKeyRound,
   LucideLayoutDashboard,
   LucideLogOut,
@@ -25,6 +26,7 @@ import { NotificationsBell } from './notifications.component';
     RouterLinkActive,
     LucideLayoutDashboard,
     LucideFolderOpen,
+    LucideHardDrive,
     LucideKeyRound,
     LucideSettings,
     LucideSparkles,
@@ -72,6 +74,13 @@ import { NotificationsBell } from './notifications.component';
               class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
             >
               <svg lucideSparkles class="size-4" aria-hidden="true"></svg> AI
+            </a>
+            <a
+              routerLink="/storage"
+              routerLinkActive="bg-zinc-100 dark:bg-zinc-800"
+              class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <svg lucideHardDrive class="size-4" aria-hidden="true"></svg> Storage
             </a>
             <a
               routerLink="/settings"

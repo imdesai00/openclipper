@@ -62,6 +62,7 @@ export interface Source {
   has_video: boolean;
   created_at: string;
   thumbnail_url: string | null;
+  files_removed_at?: string | null;
 }
 
 export interface SourceDetail extends Source {
@@ -559,4 +560,78 @@ export interface ApiTokenInfo {
 
 export interface NewApiToken extends ApiTokenInfo {
   token: string; // shown once, when the token is made
+}
+
+// ---------------------------------------------------------------------------------------------- storage and retention (M10)
+export type RetentionKind = 'temp' | 'failed_job' | 'source' | 'clip' | 'thumbnail';
+
+export interface RetentionPolicy {
+  enabled: boolean;
+  grace_days: number;
+  ttl_days: Record<RetentionKind, number | null>;
+  quota_bytes: number | null;
+}
+
+export interface StorageReport {
+  policy: RetentionPolicy;
+  used_bytes: number;
+  live_bytes: number;
+  trash: { files: number; bytes: number };
+  quota_bytes: number | null;
+  quota_level: 0 | 80 | 95;
+  by_kind: Record<string, { files: number; bytes: number }>;
+  by_project: { project_id: string; name: string; files: number; bytes: number }[];
+  labels: Record<RetentionKind, string>;
+  suggested_days: Record<RetentionKind, number>;
+  last_run: {
+    at: string;
+    by: string;
+    expired: number;
+    purged: number;
+    freed_bytes: number;
+    protected: number;
+    errors: number;
+  } | null;
+}
+
+export interface CleanupItem {
+  asset_id: string;
+  project_id: string;
+  kind: string;
+  size_bytes: number;
+  created_at: string;
+  why: string;
+}
+
+export interface CleanupPlan {
+  dry_run: boolean;
+  enabled: boolean;
+  expire: { files: number; bytes: number };
+  purge: { files: number; bytes: number };
+  protected: { files: number; bytes: number };
+  expire_items: CleanupItem[];
+  purge_items: CleanupItem[];
+  protected_items: CleanupItem[];
+  truncated: boolean;
+  expired_now?: number;
+  purged_now?: number;
+  freed_bytes?: number;
+  errors?: string[];
+}
+
+export interface TrashItem {
+  asset_id: string;
+  project_id: string;
+  project: string;
+  kind: string;
+  size_bytes: number;
+  deleted_at: string;
+  removed_for_good_at: string;
+}
+
+export interface OrphanReport {
+  dry_run: boolean;
+  files_without_row: string[];
+  rows_without_file: string[];
+  counts: { files_without_row: number; rows_without_file: number };
 }

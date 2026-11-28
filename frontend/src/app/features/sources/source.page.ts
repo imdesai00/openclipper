@@ -49,6 +49,14 @@ import { TranscriptSection } from './transcript.section';
         <h1 class="min-w-0 break-words text-2xl font-semibold tracking-tight">{{ s.title }}</h1>
         <app-status-badge [status]="s.status" />
       </div>
+      @if (s.files_removed_at) {
+        <p class="alert-error mt-3" role="status">
+          This video's files were removed by the storage cleanup on
+          {{ s.files_removed_at.slice(0, 10) }}. Its transcript, highlights and clip history are
+          kept. It cannot be played, transcribed or clipped again until an admin restores the files
+          from Storage (possible while they are in the trash) or the video is uploaded again.
+        </p>
+      }
 
       <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section [attr.aria-label]="s.has_video ? 'Video' : 'Audio'">
