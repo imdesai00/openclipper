@@ -621,3 +621,28 @@ asset; the dry run lists what it skipped for that reason.
 skipped), 20 needs OAuth (D-082). **They cannot pass here and are reported as SKIPPED or not built, never as passed.** M10 is judged on
 §16.A steps 14 (retention dry run and cleanup respecting leases) and 15 (restart persistence), a restore test that is actually run, the
 hardening checks and the load test, and the documentation.
+
+### D-096 — Secrets are kept out of logs, and what remains — accepted
+Found by scanning the running stack's logs after the browser tests: **73 log lines held live signed media links** (`?t=<token>`)
+and WebSocket tickets, because both uvicorn and nginx log the whole request line. Fixes: every log record passes a redaction layer
+(tokens, API tokens, bearer headers, secret-looking query parameters, passwords in URLs; `app/logging_setup.py`, also on uvicorn's
+own loggers); nginx logs the path only (`log_format` without the query); media is streamed unbuffered, which removes the nginx
+warning that printed the link. After the fixes the same scan found none. **What remains:** nginx's *error* log prints the request
+line when something goes wrong (for example a client that vanishes mid-download), and nginx cannot redact it. A link in such a line
+works for `MEDIA_URL_TTL_SECONDS` (default 10 minutes). Treat the logs of a server like this as sensitive anyway.
+
+### D-097 — Container hardening — accepted
+Application containers run with no Linux capabilities, `no-new-privileges`, a read-only root filesystem (data only in the volumes; a
+512 MB memory-backed `/tmp`), and a process-count cap (1024). Verified on the running containers (writing to `/app` and `/etc` is
+refused; effective capabilities are zero) and by running the whole browser suite on the hardened stack. PostgreSQL and Valkey get
+`no-new-privileges` only (their entrypoints need to change ownership at start-up); Ollama is left as shipped because its threads
+count toward a process cap. The admin can add `mem_limit` or CPU limits; memory and CPU limits already exist per service.
+
+### D-098 — What the security review covers, and does not — accepted
+Done and automated: every API operation is classified (public / admin / needs sign-in) and a new unclassified one fails a test;
+strangers and viewers are checked against real data with real bodies on all 57 operations that name a project, video, clip, highlight,
+rule, run, job or token; security headers on the app and the API; CORS; cookie flags; no credential in page storage; dependency
+audit (pip-audit, npm audit: none known on 2026-11-28); a repository and log secret scan. **Not done:** an independent human review or
+penetration test; fuzzing of the upload and media parsers beyond ffprobe validation; a review of the Ollama container; a threat model
+for the optional YouTube download worker beyond the SSRF guard. `SECURITY.md` says the project has had no independent review, and it
+still has not.
