@@ -69,6 +69,12 @@ async def world(live, media_worker, red_blue: Path):  # type: ignore[no-untyped-
                 f"{API}/projects/{pid}/members", headers=admin, json={"email": "viewer@example.com", "role": "viewer"}
             )
         ).status_code == 201
+        # editor2 is an editor on the site but only a VIEWER of this project: the project role must limit them too
+        assert (
+            await c.post(
+                f"{API}/projects/{pid}/members", headers=admin, json={"email": "two@example.com", "role": "viewer"}
+            )
+        ).status_code == 201
         sid = await ready_source(c, admin, pid, live, red_blue)
         clip = await new_clip(c, admin, sid)
         rule = (await c.post(f"{API}/projects/{pid}/automation/rules", headers=admin, json={"name": "r"})).json()
@@ -238,22 +244,25 @@ async def test_a_signed_in_stranger_reaches_nothing_that_belongs_to_a_project(wo
 
 async def test_a_member_who_is_a_viewer_can_read_but_changes_nothing(world) -> None:  # type: ignore[no-untyped-def]
     c, users, ids, live = world
-    changed: list[tuple[str, str, int]] = []
-    for op in operations(live):
-        method, path = op
-        names = set(re.findall(r"\{([^}]+)\}", path))
-        if op in PUBLIC or op in ADMIN or not (names & NEEDS_RESOURCE) or method == "GET" or op in READ_ONLY_POSTS:
-            continue
-        if path.startswith(("/tokens", "/notifications", "/uploads")):
-            continue  # a person's own tokens and notifications are theirs, whatever their role in a project
-        r = await send(c, op, ids, users["viewer"])
-        if r.status_code not in (403, 404):
-            changed.append((method, path, r.status_code))
+    changed: list[tuple[str, str, str, int]] = []
+    for who in ("viewer", "editor2"):  # a viewer everywhere, and an editor who is only a viewer of this project
+        for op in operations(live):
+            method, path = op
+            names = set(re.findall(r"\{([^}]+)\}", path))
+            if op in PUBLIC or op in ADMIN or not (names & NEEDS_RESOURCE) or method == "GET" or op in READ_ONLY_POSTS:
+                continue
+            if path.startswith(("/tokens", "/notifications", "/uploads", "/confirmations")):
+                continue  # a person's own tokens and notifications are theirs, whatever their role in a project
+            if who == "editor2" and path.startswith(("/projects/{project_id}/automation", "/templates")):
+                continue  # rules are the person's own work, and templates belong to the site
+            r = await send(c, op, ids, users[who])
+            if r.status_code not in (403, 404):
+                changed.append((who, method, path, r.status_code))
     assert changed == [], f"a viewer was allowed to change something: {changed}"
     # and reading works for them (so the 403s above are about writing, not about being locked out)
-    ok = await c.get(f"{API}/projects/{ids['project_id']}", headers=users["viewer"])
-    assert ok.status_code == 200
-    assert (await c.get(f"{API}/clips/{ids['clip_id']}", headers=users["viewer"])).status_code == 200
+    for who in ("viewer", "editor2"):
+        assert (await c.get(f"{API}/projects/{ids['project_id']}", headers=users[who])).status_code == 200
+        assert (await c.get(f"{API}/clips/{ids['clip_id']}", headers=users[who])).status_code == 200
 
 
 async def test_the_owners_own_calls_still_work_so_the_checks_above_are_not_vacuous(world) -> None:  # type: ignore[no-untyped-def]
