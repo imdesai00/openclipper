@@ -204,6 +204,12 @@ async def latest_job(session: AsyncSession, source_id: uuid.UUID, kind: str = "a
 async def reprocess(session: AsyncSession, user: User, source_id: uuid.UUID, ip: str | None) -> ProcessingJob:
     src = await get_source(session, user, source_id, Need.WRITE)
     ensure_files(src)
+    if src.kind == "live_cut":
+        raise AppError(
+            "not_reprocessable",
+            "A video cut from a live stream cannot be processed again: cut it again from the stream.",
+            409,
+        )
     if await jobs.active_job_exists(session, source_id=source_id):
         raise conflict("job_active", "This source is already being processed")
     job = await jobs.create_analyze_job(session, src, user.id)

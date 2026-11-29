@@ -9,6 +9,7 @@ from app.api.v1 import (
     features,
     health,
     highlights,
+    live,
     media,
     projects,
     setup,
@@ -38,5 +39,6 @@ api_router.include_router(clips.router)
 api_router.include_router(automation.router)
 api_router.include_router(tokens.router)
 api_router.include_router(storage.router)
+api_router.include_router(live.router)
 api_router.include_router(ai.router)
 api_router.include_router(ws.router)

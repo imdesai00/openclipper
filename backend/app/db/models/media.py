@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, TimestampMixin
 
-SOURCE_KINDS = ("upload", "direct_url", "ytdlp")
+SOURCE_KINDS = ("upload", "direct_url", "ytdlp", "live_cut")
 SOURCE_STATUSES = ("pending", "processing", "ready", "failed")
 JOB_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
 STAGE_STATUSES = ("pending", "running", "succeeded", "skipped", "failed", "cancelled")

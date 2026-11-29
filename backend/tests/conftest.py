@@ -31,6 +31,7 @@ os.environ.update(
         "STORAGE_LOCAL_ROOT": str(_WORK / "storage"),
         "UPLOAD_STAGING_DIR": str(_WORK / "staging"),
         "SCRATCH_DIR": str(_WORK / "scratch"),
+        "LIVE_DIR": str(_WORK / "live"),
         "DIRECT_URL_ALLOW_PRIVATE": "false",
         "APP_ENV": "test",
         "DATABASE_URL": DB_URL,
@@ -60,6 +61,7 @@ def make_settings(**overrides: object) -> Settings:
         "STORAGE_LOCAL_ROOT": str(_WORK / "storage"),
         "UPLOAD_STAGING_DIR": str(_WORK / "staging"),
         "SCRATCH_DIR": str(_WORK / "scratch"),
+        "LIVE_DIR": str(_WORK / "live"),
     }
     base.update(overrides)
     return Settings(**base)  # type: ignore[arg-type]
