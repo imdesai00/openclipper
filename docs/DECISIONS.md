@@ -652,3 +652,53 @@ D-094 said a lease only counts while its job is queued or running and lapses aft
 lease row is left behind once a job has ended, so the leases taken at job creation are now deleted when the job succeeds, fails or is
 cancelled (the safety expiry still covers a job that crashes without ending). A retried job is protected by the project-level rule (a
 project with a job queued or running is off limits to retention) and by the runner's own per-stage lease on the original.
+
+## Milestone 11 decisions (2026-11-29)
+
+### D-100 — Milestone 11 scope — accepted (human's choice)
+Built: live sessions fed by **OBS (RTMP through MediaMTX)** and by **a YouTube live link through yt-dlp**; a long-running `live-worker`
+that keeps a rolling buffer, detects disconnects and reconnects within a grace period, and cleans up; a **live transcript** (windowed
+speech recognition, a few seconds behind); a monitor page where a person **cuts a clip by hand** (the last N minutes, or a range) from
+the buffer while the stream is still running. **Not built:** automatic highlight suggestions during a stream (SPEC §6.J's sliding-window
+highlight checks, candidate timestamps), CPU/RAM/GPU session budgets beyond a session-count limit, Twitch and Discord.
+**The YouTube link path is built but its YouTube-specific part is NOT VERIFIED:** no YouTube download has ever worked from this
+environment (D-026: TLS interception here, a bot check from a datacenter). The recorder is tested with a real local HLS live stream
+through yt-dlp; a real-YouTube test is SKIPPED with that reason, and the app labels the control accordingly. It sits behind the existing
+admin switch for link downloads and the ownership attestation.
+
+### D-101 — How a session works — accepted
+A session has a state (`waiting`, `live`, `reconnecting`, `ended`, `failed`). OBS pushes to MediaMTX at
+`rtmp://<host>:1935/live` with the stream key `<session id>?key=<secret>`: the **session id is the path and the secret travels as a
+query parameter**, so the path (which MediaMTX logs) is not secret. MediaMTX asks the API to authorise every publish and read (HTTP
+authentication); the API accepts a publisher only for a session that is waiting or live with the right secret (compared as a hash),
+and a reader only if it is the live worker. The secret is shown once, when the session is made. The auth callback is not reachable
+from outside: nginx answers 404 for it, and the API refuses a request that came through a proxy.
+
+### D-102 — The live worker is a service, not a task — accepted (SPEC)
+A separate long-running process (`python -m app.live`, compose profile `live`, built from the image that already has yt-dlp), because a
+stream consumer runs for hours. It uses Celery only for things that finish: speech recognition of a window (on the `asr` queue) and cutting
+a clip (on the `media` queue). It publishes a heartbeat so the API can refuse to start a session nobody would record.
+
+### D-103 — The buffer — accepted
+Stream-copied MPEG-TS segments (about 6 s; with `-c copy` they end at a keyframe, so OBS should use a 2 s keyframe interval) in
+`/data/live/<session>/`, indexed in the database with their real start and end times on the session's own timeline. A rolling window
+(default 120 minutes) is kept while the stream runs; after the stream ends the remaining buffer is kept for a while (default 6 hours) so a
+clip can still be cut, then removed. **The whole stream is not saved as a recording**; only what is cut becomes a video in the project.
+Segments are never touched by the storage retention (they are working files, not media assets).
+
+### D-104 — Cutting a clip — accepted
+A cut is an ordinary job (`cut_live`): it joins the buffered segments that cover the range, re-encodes that range to an MP4 (so the cut is
+frame-accurate, not keyframe-rough), stores it as the new video's original, and then the usual processing runs (checks, a playable copy,
+a waveform, a thumbnail). The result is a normal video in the project (kind "live cut") that the person transcribes, edits and renders like any
+other. Cutting never interrupts the recording.
+
+### D-105 — The live transcript — accepted
+Every 30 s of new audio is sent to the speech service as one window and the words are appended to the session's transcript with their time
+on the session's timeline. A word cut in half at a window edge may be wrong; this transcript is for reading while the stream runs and for
+choosing a range. A clip gets its own, proper transcript when it is processed. If the speech service is not running, recording continues and
+the page says the live transcript is off and why.
+
+### D-106 — Limits and exposure — accepted
+`LIVE_MAX_SESSIONS` (default 2) concurrent sessions; a third is refused with a clear message. Only the session count is limited: **CPU, RAM and
+GPU budgets are not measured**. The RTMP port is published on `127.0.0.1` only by default (`RTMP_BIND` changes it); anyone who can reach it
+still needs a valid secret, but RTMP itself is unencrypted, so a stream key sent over the internet can be seen on the wire.
