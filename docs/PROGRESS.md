@@ -450,3 +450,43 @@ Skipped backend tests: Ollama, hosted-provider keys, S3 server.
 - A backup taken while jobs run is refused unless forced; a forced one may hold a half-written file.
 - Restore replaces everything; there is no partial restore of a single project.
 - Not run on CI by choice (D-071). Nothing from M8, M9 or M10 is pushed.
+
+## Milestone 11 verification (2026-11-29)
+Exit criterion (SPEC §15): *"A live YouTube link and an OBS push each produce a clip while the stream is running."*
+**The OBS half is verified with a stand-in; the YouTube half is NOT verified against YouTube** (D-100, D-107).
+
+| Check | Result | How |
+|---|---|---|
+| OBS-style push produces a clip while streaming | **PASS (stand-in)** | integration test: real MediaMTX container, ffmpeg pushing RTMP, real live worker, real Celery worker; a 15 s cut is a ready video while the pusher is still running; then end; cut still works from the buffer; ended session refuses new publishers. **Real OBS was not run.** |
+| Same, in a browser on the real compose stack | **PASS (stand-in)** | `e2e/tests/zz-live.spec.ts`: key shown once, status goes live, live transcript shows "quick brown" from espeak speech, "Last 30 seconds" makes a ready video with the stream still running, session ends; axe A/AA clean on 3 pages, no CSP errors. |
+| Wrong key, unknown session, ended session, reader credentials | **PASS** | integration + 45 unit tests on `authorise` |
+| Reconnect inside the grace period continues (new epoch folder), after it the session ends | **PASS** | integration test (grace 8 s) |
+| Capacity limit (`LIVE_MAX_SESSIONS`), callback refuses proxy headers | **PASS** | integration test |
+| Live link through yt-dlp | **PARTLY**: recorder run in the real ingest image against a **local** HLS live stream produced segments with correct times. The pytest version of this is **SKIPPED** here (yt-dlp is not in the test venv). | manual run, not a committed test |
+| **Live link against real YouTube** | **SKIPPED / NOT VERIFIED** | needs a real live stream and outbound YouTube access; the UI labels the path "not verified against YouTube" |
+| Security matrix with the new routes | **PASS** | `/live/auth` listed public (answers 403 on refusal), cut/create bodies added |
+| Secrets in repo and logs | **PASS** | `check_secrets.py --logs`: 0 findings; targeted grep found no stream key and no worker read password in any container log |
+| Backup/restore still works | **PASS** | `scripts/restore_test.py` on the stack with the live profile |
+
+### Suites
+Backend **634 passed, 28 skipped** (ruff, ruff format, `mypy --strict app` clean; migration 0010 up/down/up and `alembic check` clean).
+Frontend **161 passed** (lint clean, build OK). MCP package **17 passed**. Browser: the new live test plus first-run and transcription ran on a fresh
+stack (**12 run: 11 passed, then the live test passed on its own after I fixed a test-side `ffmpeg --version` check that had made it skip**). **The
+whole browser suite was not rerun end to end after M11.** New backend skips: link-through-yt-dlp (no yt-dlp in the venv), real YouTube.
+
+### Found by the tests while building (all fixed)
+- Cut stage reported `buffer_gone`: my test pointed the worker and the cut at different folders.
+- The auth callback raised on a client that hung up mid-request (500 in the log); now answers 400.
+- A 401 on refusal made the security matrix treat the callback as protected; now 403.
+- The viewer test caught `POST /projects/{id}/live` with an empty body reaching validation before the permission check in my matrix bodies; added valid bodies.
+- MediaMTX's MoQ server tried to write a TLS key into the read-only root; switched off.
+- The live e2e skipped silently because ffmpeg wants `-version`, not `--version`.
+
+### Known issues and gaps (M11)
+- **YouTube live links unverified.** Link sessions do not reconnect; a link that fails is reported with yt-dlp's classification only.
+- **No automatic highlight suggestions during a stream; the whole stream is not saved; no RTMPS** (RTMP is unencrypted).
+- CPU, RAM and GPU are not budgeted: only the session count is. Disk use per hour of stream is an estimate from the bitrate, not measured.
+- The worker's read password is on ffmpeg's command line inside the live-worker container (visible to processes in that container only).
+- The live transcript uses the `tiny` model by default and was checked on generated speech only; it can fall behind and skip ahead (it says so).
+- A cut longer than 30 minutes is refused; a cut across a reconnect contains a gap and says so.
+- Not run on CI by choice (D-071). **Nothing from M8–M11 is pushed.**
