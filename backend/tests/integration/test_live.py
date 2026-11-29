@@ -93,6 +93,7 @@ playback: no
 hls: no
 webrtc: no
 srt: no
+moq: no
 api: yes
 apiAddress: 127.0.0.1:{st.api}
 rtmp: yes

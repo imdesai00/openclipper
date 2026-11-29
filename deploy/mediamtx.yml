@@ -9,6 +9,7 @@ playback: no
 hls: no
 webrtc: no
 srt: no
+moq: no
 rtmp: yes
 rtmpAddress: :1935
 rtsp: yes
