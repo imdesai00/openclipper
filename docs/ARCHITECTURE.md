@@ -451,3 +451,39 @@ leave nginx answering 502). API: `Permissions-Policy`, HSTS when `COOKIE_SECURE`
 
 **Frontend**: an admin **Storage** page (usage, rules, preview, remove, trash, stray files) and a notice on a video whose files were
 removed.
+
+## 23. As built in Milestone 11 (Live)
+
+```
+OBS --RTMP :1935--> MediaMTX --RTSP (private network)--> live worker (ffmpeg -c copy, 6 s MPEG-TS pieces, /data/live/<session>/eNNN/)
+live link --yt-dlp stdout--pipe--> ffmpeg  (same pieces)                                   |
+MediaMTX --HTTP: may this publish/read?--> API  POST /live/auth                            +--> live_segments (Postgres; times only)
+                                                                                           +--> every ~30 s of audio --Celery asr--> live_transcript_segments
+browser: Live page (create, key shown once) and monitor (status, transcript, cut)
+cut --> new VideoSource(kind "live_cut") + ordinary ANALYZE job: live_cut stage -> validate -> proxy -> waveform -> thumbnail
+```
+
+**Who may do what.** MediaMTX asks the API for every publish and every read (`authMethod: http`). Publish: only to `live/<session id>`, over RTMP,
+with the right `?key=` secret (stored only as a SHA-256 hash, shown once), while the session is waiting, live or reconnecting and not asked to end.
+Read: only the user `liveworker` with a password derived from `APP_JWT_SECRET`. Everything else is refused with 403. The endpoint answers only
+a caller with no proxy headers, and nginx returns 404 for it. API tokens cannot reach `/live` (not in their allow-list).
+
+**Services.** `mediamtx` and `live-worker` are in the compose profile `live`; both are hardened like the rest. The worker is an asyncio process
+(`python -m app.live`), one `SessionRunner` per active session, ticking every 2 s: start or stop the recorder, read ffmpeg's segment index into
+`live_segments`, move the state (`waiting` -> `live` -> `reconnecting` -> `ended` / `failed`), prune past the rolling window, feed the transcript.
+State is in the database, so a restarted worker picks sessions up again. It writes `live:heartbeat` to Redis (30 s expiry); the API refuses to
+create a session without it (`live_unavailable`) and the Live page says so.
+
+**Buffer.** `/data/live/<session>/eNNN/seg-NNNNNN.ts` plus `index.csv`; one folder per stretch (a reconnect starts a new `eNNN`). The timeline is
+milliseconds since the session started. Rolling window 120 min; kept 6 h after the end; swept every 10 min together with folders no session owns.
+These files are working files, outside storage retention and the asset tables (no binary media in Postgres; only names and times).
+
+**Cut.** `POST /live/{id}/cut` plans the range with `live_logic.plan_cut` (clamps to the buffer, refuses under 1 s or over 30 min, reports gaps),
+creates a `live_cut` source and an analyze job. The `live_cut` stage validates every name against `^e\d{3}/seg-\d{6}\.ts$`, concatenates and
+re-encodes (x264 veryfast + AAC), so the cut is frame-accurate. The result is a normal video; it cannot be "reprocessed" (the buffer is gone).
+
+**Pure logic** (`services/live_logic.py`, 45 unit tests): keys and secrets, `authorise`, state transitions, segment index parsing, cut planning,
+pruning, transcript windows.
+
+**Limits.** `LIVE_MAX_SESSIONS` (default 2) counts sessions only; **CPU, RAM and GPU are not budgeted**. RTMP is unencrypted; the port is bound to
+127.0.0.1 unless `RTMP_BIND` says otherwise. The link path is **not verified against YouTube** (tested with a local HLS live stream through the real yt-dlp).

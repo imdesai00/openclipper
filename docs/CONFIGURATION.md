@@ -25,6 +25,12 @@ Generated from `backend/app/config.py` by `scripts/gen_docs.py`: do not edit by 
 | `FFMPEG_THREADS` | number | `0` | Threads per ffmpeg process. 0 lets ffmpeg decide. |
 | `FFMPEG_TIMEOUT_SECONDS` | number | `21600` | Longest any single ffmpeg run may take before it is stopped. |
 | `INVITE_TTL_SECONDS` | number | `604800` | How long an invitation link works. |
+| `LIVE_ASR_MODEL` | str | `tiny` |  |
+| `LIVE_DIR` | str | `/data/live` |  |
+| `LIVE_KEEP_AFTER_END_HOURS` | number | `6` |  |
+| `LIVE_MAX_SESSIONS` | number | `2` |  |
+| `LIVE_RECONNECT_GRACE_SECONDS` | number | `60` |  |
+| `LIVE_WINDOW_MINUTES` | number | `120` |  |
 | `LLM_BACKOFF_BASE_SECONDS` | number | `0.5` | First wait before retrying a failed AI model call; it grows with each retry. |
 | `LLM_BREAKER_COOLDOWN_SECONDS` | number | `30` | After repeated failures a model is skipped for this long. |
 | `LLM_BREAKER_THRESHOLD` | number | `5` | How many failures in a row put a model in that cool-down. |
@@ -34,6 +40,8 @@ Generated from `backend/app/config.py` by `scripts/gen_docs.py`: do not edit by 
 | `LOGIN_RATE_WINDOW_SECONDS` | number | `300` | The window those two limits count in. |
 | `LOG_LEVEL` | str | `INFO` | DEBUG, INFO, WARNING or ERROR. |
 | `MAX_UPLOAD_BYTES` | number | `21474836480` | Largest file a person may upload (default 20 GiB). |
+| `MEDIAMTX_API_URL` | str | `http://mediamtx:9997` |  |
+| `MEDIAMTX_RTSP_URL` | str | `rtsp://mediamtx:8554` |  |
 | `MEDIA_URL_TTL_SECONDS` | number | `600` | How long a signed link to a video or image works. |
 | `OLLAMA_BASE_URL` | str | `http://ollama:11434` | Where the included Ollama is. Change only to use an Ollama running elsewhere. |
 | `PROXY_CRF` | number | `23` | Quality of the browser-playable copy (lower is better and bigger). |
@@ -41,6 +49,7 @@ Generated from `backend/app/config.py` by `scripts/gen_docs.py`: do not edit by 
 | `PROXY_PRESET` | str | `veryfast` | ffmpeg speed/size trade-off for that copy. |
 | `REDIS_URL` | str | **required** | Queue and cache (Valkey). Compose sets it. |
 | `REFRESH_TOKEN_TTL_SECONDS` | number | `1209600` | How long someone stays signed in without using the app. |
+| `RTMP_PUBLIC_HOST` | str | `localhost:1935` |  |
 | `S3_ACCESS_KEY` | secret | (none) | For STORAGE_BACKEND=s3 only. |
 | `S3_BUCKET` | text | (none) | For STORAGE_BACKEND=s3 only. |
 | `S3_ENDPOINT_URL` | text | (none) | For STORAGE_BACKEND=s3 only (any S3-compatible server). |

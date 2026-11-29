@@ -78,6 +78,18 @@ and the test suite includes a matrix that exercises every API operation as a str
 - Rendering captions looks wrong: the image installs its own fonts (Liberation, DejaVu); a different ffmpeg/libass changes caption
   sizes (an automated test re-measures them).
 
-## 10. Not provided
-Publishing (YouTube/Instagram), OAuth for Claude custom connectors, email notifications, a GPU build, an audit-log screen, live
-streams (Milestone 11). See `PROGRESS.md`.
+## 10. Live streams (optional)
+`docker compose --profile live up -d` adds `mediamtx` (receives the RTMP push on port 1935) and `live-worker` (records it). Settings are
+in `.env` (see `.env.example`): `RTMP_BIND` (default `127.0.0.1`: only this machine), `RTMP_PUBLIC_HOST` (what the app shows people),
+`LIVE_MAX_SESSIONS` (default 2: counts sessions only, **not** CPU or RAM), `LIVE_WINDOW_MINUTES` (rolling buffer, default 120),
+`LIVE_KEEP_AFTER_END_HOURS` (default 6), `LIVE_RECONNECT_GRACE_SECONDS` (default 60), `LIVE_ASR_MODEL` (default `tiny`, must be downloaded
+under **Settings**). The buffer lives in `/data/live` (about 1 MB per 6 s at 1.5 Mbit/s, so about 1.3 GB for a 2-hour window at 1.5 Mbit/s:
+**an estimate from the bitrate, not measured here**). It is included in `make backup` as part of the data volume.
+- *"The live service is not running"*: start the `live` profile; `docker compose logs live-worker mediamtx`.
+- *"Live transcript is off"*: start `worker-asr` and download the model.
+- OBS says "connection failed" or "access denied": the stream key is wrong or the session was ended. A key cannot be shown again; make a new session.
+- RTMP is unencrypted. If you open it to other machines (`RTMP_BIND=0.0.0.0`), use a VPN or a TLS tunnel.
+
+## 11. Not provided
+Publishing (YouTube/Instagram), OAuth for Claude custom connectors, email notifications, a GPU build, an audit-log screen, automatic
+highlight suggestions during a live stream, saving a whole stream as one recording. See `PROGRESS.md`.

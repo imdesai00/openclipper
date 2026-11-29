@@ -702,3 +702,24 @@ the page says the live transcript is off and why.
 `LIVE_MAX_SESSIONS` (default 2) concurrent sessions; a third is refused with a clear message. Only the session count is limited: **CPU, RAM and
 GPU budgets are not measured**. The RTMP port is published on `127.0.0.1` only by default (`RTMP_BIND` changes it); anyone who can reach it
 still needs a valid secret, but RTMP itself is unencrypted, so a stream key sent over the internet can be seen on the wire.
+
+### D-107 — As built: how the pieces were checked, and four changes from the plan — accepted (2026-11-29)
+- **Real stand-ins, not mocks.** The tests run a real MediaMTX container (`bluenviron/mediamtx:1.21.4`, host network, random ports), push RTMP to it
+  with ffmpeg the way OBS does, record it with the real live worker, and cut with a real Celery worker. **Not run: OBS itself** (ffmpeg is the
+  stand-in) **and any real YouTube live stream**.
+- **A refused publish or read answers 403, not 401.** MediaMTX treats any non-2xx as "no". The security-matrix test defines "open without signing in"
+  as "answers with anything but 401", so a 401 would have made the callback look like a protected route. `POST /live/auth` is therefore listed as
+  public in that test (it answers only yes or no, only to a caller without proxy headers, and nginx hides it).
+- **MediaMTX's own MoQ server is switched off** (`moq: no`). It is on by default in 1.21, wants to write a TLS key into its read-only root and is not
+  used. Every other protocol except RTMP in and RTSP out is off too.
+- **Link sessions do not reconnect.** yt-dlp ending means the stream ended; if nothing was recorded the session fails with the reason (yt-dlp's own
+  classification). Only OBS sessions get a reconnect grace period (default 60 s), because a dropped OBS connection is routine and a finished
+  live link is not.
+- **A worker restart makes a gap, not a failure.** The recorder dies with the worker; on the next tick the session is `reconnecting` and, when the
+  stream is there, a new epoch folder starts and the timeline keeps counting from the wall clock. A waiting session nobody pushed to expires after 6 hours.
+
+### D-108 — The live transcript is small on purpose — accepted (2026-11-29)
+`LIVE_ASR_MODEL` (default `tiny`) is used for live windows so it keeps up with real time; it is an ordinary speech model the admin has already
+downloaded, and the `asr` worker answers through a short-lived Redis key (no Celery result backend). Only the segments are stored (not words).
+A window that fails still advances the position so one bad window cannot stall the transcript; if the transcript falls more than two minutes
+behind, it **skips ahead** and says so on the page. **The accuracy of the live transcript was checked on generated speech only** (espeak-ng).

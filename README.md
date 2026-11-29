@@ -3,7 +3,7 @@
 Self-hosted, open-source AI video clipping: long recordings → short captioned clips, fully local
 (faster-whisper + Ollama) or with your own API keys, drivable from Claude via MCP.
 
-> **Status: Milestone 10 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
+> **Status: Milestone 11 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
 > uploads (multi-GB, survive dropped connections), direct video links, a browser-playable proxy, waveform and
 > thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). and an **MCP server** so Claude can run the workflow for you with a scoped API token (stdio and HTTP; see [`docs/MCP.md`](docs/MCP.md)). Storage cleanup (off until you switch it on, with a trash and restore), backup and restore, and hardened containers are in. **There is no publishing, no OAuth for Claude custom connectors, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
 > Progress and known gaps: [`docs/PROGRESS.md`](docs/PROGRESS.md).
@@ -81,6 +81,13 @@ connectors, which need OAuth that OpenClipper does not have.
 Off by default. Start the extra service with `docker compose --profile ingest up -d`, then switch it on under
 **Settings**. Read the warning there first: downloading from YouTube can break its terms of service. It works best
 from a home internet connection; on a server you will usually hit YouTube's bot check. Uploading a file always works.
+
+## Optional: live streams (OBS or a live link)
+Off by default. Start the extra services with `docker compose --profile live up -d`. In a project open **Live**, create a session and
+paste the server and one-time stream key into OBS (Settings, Stream, Custom; keyframe interval 2 s). OpenClipper keeps a rolling buffer
+(2 hours by default), shows a live transcript, and lets you cut "the last 30 seconds / minute / 5 minutes" into a normal video while the
+stream keeps running. The whole stream is not saved. The RTMP port is only open on this machine unless you set `RTMP_BIND`; RTMP is not
+encrypted. A live **link** needs the link-download switch and is **not verified against YouTube**.
 
 ## Documentation
 - **Using it:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) · **Running it:** [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md)

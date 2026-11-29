@@ -13,7 +13,7 @@
 | 8 | Automation engine, guardrails, notifications | **done, verified locally; CI not run by choice** (D-071) | no fully-automatic mode, no email, no live trigger; spend cap is checked between steps (D-078) |
 | 9 | MCP server, API tokens, confirmation, audit | **done as far as an MCP client can show; Claude Desktop itself not run; no OAuth** (D-082, D-089); verified locally, CI not run by choice | no Claude custom connector, no path import, no publish tools |
 | 10 | Retention, backup/restore, hardening, load test, docs | **done on the criteria below; §16.B (17-20) cannot pass here and is reported as SKIPPED / not built** (D-095); verified locally, CI not run by choice | transcripts/metadata retention not built; no independent security review; load numbers are for one 4-core machine |
-| 11 | Live | not started | |
+| 11 | Live | **done for OBS pushes (real MediaMTX, ffmpeg as the OBS stand-in); the YouTube live-link path is NOT verified against YouTube**; verified locally, CI not run by choice | no automatic highlights during a stream, no saved full recording, no RTMPS; CPU/RAM not budgeted |
 
 ## Milestone 1 verification (2026-11-27)
 Exit criteria (SPEC §15): "`docker compose up` is healthy on a clean machine; auth tests pass".

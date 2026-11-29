@@ -55,11 +55,20 @@ you tick, and every call it makes is recorded. Deleting a project through Claude
 The bell shows problems that need you (a failed automation run, a full disk, a paused system). An administrator can also send
 them to a webhook.
 
-## 9. When files disappear
+## 9. Live streams
+Open a project, then **Live**. Create a session. For OBS, copy the **server** and **stream key** (shown once) into OBS under Settings,
+Stream, Service "Custom", and set the keyframe interval to 2 seconds. When OBS starts streaming the page says **Live: recording**. If
+the connection drops it waits (a minute by default) for you to come back. On the session page you can read the live transcript (a small,
+fast model, so expect mistakes) and press **Last 30 seconds / Last minute / Last 5 minutes** (or any length up to 30 minutes) to make a
+normal video in the project while the stream keeps going. The whole stream is **not** saved: only what you cut. The recording buffer
+keeps the last 2 hours and is deleted a few hours after the stream ends. A live **link** is possible when an administrator has turned on
+link downloads; it is **not verified against YouTube**, so treat it as experimental.
+
+## 10. When files disappear
 If an administrator turned on cleanup, old files move to a **trash** and are removed for good after a while. A video whose files
 were removed says so on its page; its transcript and clip history stay. An administrator can restore files from **Storage** while
 they are in the trash. Cleanup is **off** until an administrator switches it on.
 
-## 10. Things this version does not do
+## 11. Things this version does not do
 No publishing or scheduling posts. No automatic face or speaker tracking, intro/outro, logo, music or translation. No sign-in for
 Claude custom connectors (they need OAuth). No retention of transcripts or titles. See `docs/PROGRESS.md` for the full list.

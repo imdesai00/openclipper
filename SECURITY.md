@@ -39,6 +39,11 @@ Each line below is checked by an automated test or script unless it says otherwi
 - Dependency audit on 2026-11-28 (pip-audit on the backend and MCP package, npm audit on the app and the test tooling): no known
   vulnerabilities. This is a snapshot, not a promise; rerun it.
 
+Live sessions (optional): MediaMTX asks the API before every publish and read; a stream key is a long random secret stored only as a
+hash and shown once; the callback refuses proxy-forwarded requests and nginx hides it; only the live worker may read streams. **RTMP is
+not encrypted**: a stream key sent across the internet can be read on the wire (the port is bound to 127.0.0.1 by default). Live buffer
+folders are working files named by random ids.
+
 ## Operator responsibilities
 - Serve over HTTPS and set `COOKIE_SECURE=true` for anything reachable beyond localhost.
 - Keep `.env` private and back up `APP_ENCRYPTION_KEY` (losing it makes stored credentials unrecoverable).

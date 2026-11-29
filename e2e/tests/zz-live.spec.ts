@@ -17,7 +17,7 @@ const problems: string[] = [];
 
 function tool(name: string): boolean {
   try {
-    execFileSync(name, ['--version'], { stdio: 'ignore' });
+    execFileSync(name, [name === 'ffmpeg' ? '-version' : '--version'], { stdio: 'ignore' });
     return true;
   } catch {
     return false;
