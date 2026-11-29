@@ -52,6 +52,17 @@ export const routes: Routes = [
           import('./features/automation/automation.page').then((m) => m.AutomationPage),
       },
       {
+        path: 'projects/:id/live',
+        title: 'Live',
+        loadComponent: () => import('./features/live/live.page').then((m) => m.LivePage),
+      },
+      {
+        path: 'live/:id',
+        title: 'Live session',
+        loadComponent: () =>
+          import('./features/live/live-monitor.page').then((m) => m.LiveMonitorPage),
+      },
+      {
         path: 'sources/:id',
         title: 'Video',
         loadComponent: () => import('./features/sources/source.page').then((m) => m.SourcePage),

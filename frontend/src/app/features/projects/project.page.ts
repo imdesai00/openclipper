@@ -53,6 +53,7 @@ interface UploadItem {
       <div class="mt-1 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold tracking-tight">{{ p.name }}</h1>
         <div class="flex gap-2">
+          <a [routerLink]="['/projects', p.id, 'live']" class="btn btn-secondary">Live</a>
           <a [routerLink]="['/projects', p.id, 'automation']" class="btn btn-secondary"
             >Automation</a
           >

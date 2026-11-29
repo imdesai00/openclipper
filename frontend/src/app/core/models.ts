@@ -44,7 +44,7 @@ export type SourceStatus = 'pending' | 'processing' | 'ready' | 'failed';
 export interface Source {
   id: string;
   project_id: string;
-  kind: 'upload' | 'direct_url' | 'ytdlp';
+  kind: 'upload' | 'direct_url' | 'ytdlp' | 'live_cut';
   title: string;
   origin_url: string | null;
   original_filename: string | null;
@@ -634,4 +634,53 @@ export interface OrphanReport {
   files_without_row: string[];
   rows_without_file: string[];
   counts: { files_without_row: number; rows_without_file: number };
+}
+
+export type LiveStatus = 'waiting' | 'live' | 'reconnecting' | 'ended' | 'failed';
+
+export interface LiveSession {
+  id: string;
+  project_id: string;
+  title: string;
+  kind: 'rtmp' | 'link';
+  origin_url: string | null;
+  status: LiveStatus;
+  error: string | null;
+  end_requested: boolean;
+  started_at: string | null;
+  ended_at: string | null;
+  last_seen_at: string | null;
+  created_at: string;
+  timeline_ms: number;
+  buffer: { segments: number; from_ms: number | null; to_ms: number | null };
+  window_minutes: number;
+  transcript_until_ms: number;
+  transcript_note: string | null;
+  rtmp_server: string | null;
+  stream_name: string | null;
+  /** Present only in the response that creates an OBS session: the key is never shown again. */
+  publish?: { server: string; stream_key: string };
+}
+
+export interface LiveList {
+  items: LiveSession[];
+  service_running: boolean;
+  max_sessions: number;
+}
+
+export interface LiveLine {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+}
+
+export interface LiveCut {
+  source_id: string;
+  range: {
+    start_ms: number;
+    end_ms: number;
+    duration_ms: number;
+    gaps_ms: number;
+    clamped: boolean;
+  };
 }
