@@ -206,6 +206,61 @@ services:
     deploy: { resources: { limits: { pids: 1024, cpus: "1.5", memory: 2g } } }
     networks: [internal]
 
+  # ---- Optional: live sessions (OBS push, or a live link). Start with `docker compose --profile live up -d`.
+  # MediaMTX takes the RTMP push (port 1935, bound to this machine only unless you set RTMP_BIND); the live worker records it.
+  # The stream key is checked by the API on every connection, so an unknown or ended session cannot publish.
+  mediamtx:
+    profiles: ["live"]
+    image: bluenviron/mediamtx:1.21.4
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    volumes: ["./deploy/mediamtx.yml:/mediamtx.yml:ro"]
+    ports: ["${RTMP_BIND:-127.0.0.1}:${RTMP_PORT:-1935}:1935"]
+    depends_on:
+      api: { condition: service_healthy }
+    deploy: { resources: { limits: { pids: 512, cpus: "1.0", memory: 512m } } }
+    networks: [internal]
+
+  live-worker:
+    profiles: ["live"]
+    build: { context: ./backend, target: ingest }
+    image: openclipper-ingest:dev
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    command: ["python", "-m", "app.live"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-openclipper}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-openclipper}
+      REDIS_URL: redis://redis:6379/0
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      YTDLP_PROXY: ${YTDLP_PROXY:-}
+      LIVE_WINDOW_MINUTES: ${LIVE_WINDOW_MINUTES:-120}
+      LIVE_KEEP_AFTER_END_HOURS: ${LIVE_KEEP_AFTER_END_HOURS:-6}
+      LIVE_RECONNECT_GRACE_SECONDS: ${LIVE_RECONNECT_GRACE_SECONDS:-60}
+      LIVE_ASR_MODEL: ${LIVE_ASR_MODEL:-tiny}
+      MEDIAMTX_API_URL: http://mediamtx:9997
+      MEDIAMTX_RTSP_URL: rtsp://mediamtx:8554
+    volumes: [appdata:/data, ytdlplib:/data/ytdlp-lib]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      mediamtx: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import redis,sys,os;sys.exit(0 if redis.Redis.from_url(os.environ['REDIS_URL']).exists('live:heartbeat') else 1)\""]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    deploy: { resources: { limits: { pids: 1024, cpus: "2.0", memory: 2g } } }
+    networks: [internal]
+
   frontend:
     build: { context: ./frontend }
     image: openclipper-frontend:dev

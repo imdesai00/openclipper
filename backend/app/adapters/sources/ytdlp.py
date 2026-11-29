@@ -283,7 +283,8 @@ def download_video(
     if meta.get("is_live") or meta.get("live_status") in ("is_live", "is_upcoming"):
         raise YtDlpError(
             "live_not_supported",
-            "Live streams are not supported yet. Use the recording after the stream ends, or upload a file.",
+            "This is a live stream. Add it as a Live session in the project to record it while it runs, "
+            "or use the recording after the stream ends.",
         )
     formats = meta.get("formats")
     if isinstance(formats, list) and formats and all(isinstance(f, dict) and f.get("has_drm") for f in formats):
@@ -293,3 +294,14 @@ def download_video(
     res = _download_once(url, workdir, settings, progress, cancelled)
     res.title = str(meta.get("title") or url)
     return res
+
+
+def live_command(url: str, max_height: int) -> list[str]:
+    """yt-dlp writing a live stream to stdout (MPEG-TS), for the live worker to pipe into ffmpeg. Argument list only."""
+    fmt = f"best[height<={max_height}]/best"
+    return [*_base_cmd(max_height), "-f", fmt, "--hls-use-mpegts", "--no-part", "-o", "-", url]
+
+
+def process_env() -> dict[str, str]:
+    """The only environment a yt-dlp child gets (no secrets)."""
+    return _env()

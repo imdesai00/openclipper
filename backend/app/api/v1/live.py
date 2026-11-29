@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
+from starlette.requests import ClientDisconnect
 
 from app.api.deps import CurrentUser, DbDep, RedisDep, SettingsDep, client_ip
 from app.api.presenters import job_out
@@ -113,7 +114,7 @@ async def mediamtx_auth(request: Request, session: DbDep, settings: SettingsDep)
         return Response(status_code=403)
     try:
         body = await request.json()
-    except ValueError:
+    except (ValueError, ClientDisconnect):
         return Response(status_code=400)
     if not isinstance(body, dict):
         return Response(status_code=400)
@@ -125,4 +126,4 @@ async def mediamtx_auth(request: Request, session: DbDep, settings: SettingsDep)
         except ValueError:
             row = None
     ok, _ = svc.authorise_publish_or_read(row, body, settings)
-    return Response(status_code=200 if ok else 401)
+    return Response(status_code=200 if ok else 403)

@@ -186,7 +186,9 @@ def test_the_last_n_seconds() -> None:
 
 def test_only_segments_older_than_the_window_are_pruned() -> None:
     segs = seglist(n=20)  # 120 s
-    assert ll.prune_names(segs, 60_000) == [f"e000/seg-{i:06d}.ts" for i in range(0, 9)]  # segment 9 ends at exactly 60 s: kept
+    assert ll.prune_names(segs, 60_000) == [
+        f"e000/seg-{i:06d}.ts" for i in range(0, 9)
+    ]  # segment 9 ends at exactly 60 s: kept
     assert ll.prune_names(segs, 10_000_000) == [] and ll.prune_names([], 60_000) == []
 
 

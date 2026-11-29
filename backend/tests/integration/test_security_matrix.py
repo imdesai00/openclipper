@@ -31,6 +31,7 @@ METHODS = ("get", "post", "put", "patch", "delete")
 PUBLIC = {
     ("GET", "/health/live"), ("GET", "/health/ready"), ("GET", "/setup/status"), ("POST", "/setup/admin"),
     ("POST", "/auth/login"), ("POST", "/auth/accept-invite"), ("POST", "/auth/logout"), ("POST", "/auth/refresh"),
+    ("POST", "/live/auth"),  # MediaMTX's callback: refuses anything carrying proxy headers, answers only yes or no
     ("GET", "/media/{asset_id}"),  # the link carries its own signed, expiring token
 }  # fmt: skip
 
@@ -143,6 +144,8 @@ BODIES: dict[tuple[str, str], Any] = {
     ("PUT", "/projects/{project_id}/retention"): {"ttl_days": {"clip": 3}},
     ("POST", "/projects/{project_id}/sources/link"): {"url": "https://example.com/a.mp4", "attested": True},
     ("POST", "/projects/{project_id}/automation/rules"): {"name": "mine now"},
+    ("POST", "/projects/{project_id}/live"): {"kind": "rtmp"},
+    ("POST", "/live/{session_id}/cut"): {"last_seconds": 10},
     ("PUT", "/automation/rules/{rule_id}"): {"name": "hijacked"},
     ("POST", "/automation/rules/{rule_id}/runs"): {"source_id": "{source_id}"},
     ("POST", "/sources/{source_id}/clips"): {"start_ms": 0, "end_ms": 2000},

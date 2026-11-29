@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     live_window_minutes: int = Field(120, alias="LIVE_WINDOW_MINUTES", ge=5, le=1440)
     live_keep_after_end_hours: int = Field(6, alias="LIVE_KEEP_AFTER_END_HOURS", ge=0, le=168)
     live_reconnect_grace_seconds: int = Field(60, alias="LIVE_RECONNECT_GRACE_SECONDS", ge=5, le=3600)
+    live_asr_model: str = Field("tiny", alias="LIVE_ASR_MODEL")  # small and fast: it must keep up with real time
     mediamtx_api_url: str = Field("http://mediamtx:9997", alias="MEDIAMTX_API_URL")
     mediamtx_rtsp_url: str = Field("rtsp://mediamtx:8554", alias="MEDIAMTX_RTSP_URL")
     rtmp_public_host: str = Field("localhost:1935", alias="RTMP_PUBLIC_HOST")

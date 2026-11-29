@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from redis import Redis
@@ -35,5 +36,37 @@ def download_model(name: str) -> None:
         put(f"Speech model {name} is ready", 1.0, done=True)
     except ASRError as exc:
         put("Failed", 0.0, done=True, error=exc.message)
+    finally:
+        r.close()
+
+
+LIVE_RESULT_KEY = "live:asr:{}"
+
+
+@celery_app.task(name="live.transcribe_window")
+def transcribe_window(wav_path: str, model: str, result_key: str) -> None:
+    """Recognise one window of a live stream. The result goes to a short-lived Redis key the live worker polls."""
+    s = get_settings()
+    r = Redis.from_url(s.redis_url)
+
+    def put(body: dict[str, Any]) -> None:
+        r.set(LIVE_RESULT_KEY.format(result_key), json.dumps(body), ex=600)
+
+    try:
+        data = FasterWhisperEngine(s).transcribe(
+            Path(wav_path), model=model, language=None, vad=True, progress=lambda p, m: None, cancelled=lambda: False
+        )
+        put(
+            {
+                "ok": True,
+                "segments": [
+                    {"start_ms": round(g.start * 1000), "end_ms": round(g.end * 1000), "text": g.text}
+                    for g in data.segments
+                ],
+            }
+        )
+    except ASRError as exc:
+        # a silent window is normal for a stream; anything else is reported
+        put({"ok": exc.code == "audio_too_short", "segments": [], "error": exc.message})
     finally:
         r.close()
