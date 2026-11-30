@@ -44,7 +44,7 @@ export type SourceStatus = 'pending' | 'processing' | 'ready' | 'failed';
 export interface Source {
   id: string;
   project_id: string;
-  kind: 'upload' | 'direct_url' | 'ytdlp';
+  kind: 'upload' | 'direct_url' | 'ytdlp' | 'live_cut';
   title: string;
   origin_url: string | null;
   original_filename: string | null;
@@ -62,6 +62,7 @@ export interface Source {
   has_video: boolean;
   created_at: string;
   thumbnail_url: string | null;
+  files_removed_at?: string | null;
 }
 
 export interface SourceDetail extends Source {
@@ -445,4 +446,241 @@ export interface DashboardClip {
   title: string;
   source_id: string;
   updated_at: string;
+}
+
+// ---------------------------------------------------------------------------------------------- automation (M8)
+export type RuleMode = 'manual' | 'semi';
+export type AutomationStep = 'transcribe' | 'highlights' | 'clips' | 'metadata' | 'render';
+export type RuleTrigger = { type: 'source_ready' } | { type: 'schedule'; every_minutes: number };
+
+export const AUTOMATION_STEPS: { key: AutomationStep; label: string; needs?: AutomationStep }[] = [
+  { key: 'transcribe', label: 'Transcribe' },
+  { key: 'highlights', label: 'Find highlights' },
+  { key: 'clips', label: 'Make clips', needs: 'highlights' },
+  { key: 'metadata', label: 'Write titles and descriptions', needs: 'clips' },
+  { key: 'render', label: 'Render', needs: 'clips' },
+];
+
+export interface AutomationRule {
+  id: string;
+  project_id: string;
+  name: string;
+  enabled: boolean;
+  mode: RuleMode;
+  trigger: RuleTrigger;
+  steps: AutomationStep[];
+  config: { max_clips: number; min_score: number; platforms: Platform[] };
+  limits: { max_clips_per_day: number | null };
+  include_existing: boolean;
+  last_fired_at: string | null;
+  created_at: string;
+}
+
+export type RuleBody = Partial<
+  Pick<AutomationRule, 'name' | 'enabled' | 'mode' | 'trigger' | 'steps' | 'include_existing'>
+> & {
+  config?: Partial<AutomationRule['config']>;
+  limits?: Partial<AutomationRule['limits']>;
+};
+
+export type RunStatus =
+  | 'running'
+  | 'awaiting_approval'
+  | 'approved'
+  | 'rejected'
+  | 'completed'
+  | 'failed'
+  | 'halted'
+  | 'cancelled';
+
+export interface AutomationRun {
+  id: string;
+  rule_id: string;
+  rule_name: string | null;
+  project_id: string;
+  source_id: string;
+  source_title: string | null;
+  trigger: 'source_ready' | 'schedule' | 'manual';
+  status: RunStatus;
+  step: AutomationStep | null;
+  step_label: string | null;
+  done: AutomationStep[];
+  clip_ids: string[];
+  notes: string[];
+  reason: string | null;
+  started_at: string;
+  finished_at: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+}
+
+export interface AutomationStatus {
+  paused: boolean;
+  pause_reason: string | null;
+  paused_at: string | null;
+}
+
+export interface AutomationSettings extends AutomationStatus {
+  max_spend_day: string | null;
+  max_spend_month: string | null;
+  max_active_runs: number;
+  webhook_configured: boolean;
+  webhook_mask: string | null;
+  spent_day: string;
+  spent_month: string;
+  unpriced_calls_this_month: number;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  link: string | null;
+  created_at: string;
+  read: boolean;
+  webhook_status: 'sent' | 'failed' | null;
+  webhook_error: string | null;
+}
+
+// ---------------------------------------------------------------------------------------------- API tokens (M9)
+export type TokenScope = 'read' | 'write' | 'delete';
+
+export interface ApiTokenInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: TokenScope[];
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+  revoked: boolean;
+  expired: boolean;
+}
+
+export interface NewApiToken extends ApiTokenInfo {
+  token: string; // shown once, when the token is made
+}
+
+// ---------------------------------------------------------------------------------------------- storage and retention (M10)
+export type RetentionKind = 'temp' | 'failed_job' | 'source' | 'clip' | 'thumbnail';
+
+export interface RetentionPolicy {
+  enabled: boolean;
+  grace_days: number;
+  ttl_days: Record<RetentionKind, number | null>;
+  quota_bytes: number | null;
+}
+
+export interface StorageReport {
+  policy: RetentionPolicy;
+  used_bytes: number;
+  live_bytes: number;
+  trash: { files: number; bytes: number };
+  quota_bytes: number | null;
+  quota_level: 0 | 80 | 95;
+  by_kind: Record<string, { files: number; bytes: number }>;
+  by_project: { project_id: string; name: string; files: number; bytes: number }[];
+  labels: Record<RetentionKind, string>;
+  suggested_days: Record<RetentionKind, number>;
+  last_run: {
+    at: string;
+    by: string;
+    expired: number;
+    purged: number;
+    freed_bytes: number;
+    protected: number;
+    errors: number;
+  } | null;
+}
+
+export interface CleanupItem {
+  asset_id: string;
+  project_id: string;
+  kind: string;
+  size_bytes: number;
+  created_at: string;
+  why: string;
+}
+
+export interface CleanupPlan {
+  dry_run: boolean;
+  enabled: boolean;
+  expire: { files: number; bytes: number };
+  purge: { files: number; bytes: number };
+  protected: { files: number; bytes: number };
+  expire_items: CleanupItem[];
+  purge_items: CleanupItem[];
+  protected_items: CleanupItem[];
+  truncated: boolean;
+  expired_now?: number;
+  purged_now?: number;
+  freed_bytes?: number;
+  errors?: string[];
+}
+
+export interface TrashItem {
+  asset_id: string;
+  project_id: string;
+  project: string;
+  kind: string;
+  size_bytes: number;
+  deleted_at: string;
+  removed_for_good_at: string;
+}
+
+export interface OrphanReport {
+  dry_run: boolean;
+  files_without_row: string[];
+  rows_without_file: string[];
+  counts: { files_without_row: number; rows_without_file: number };
+}
+
+export type LiveStatus = 'waiting' | 'live' | 'reconnecting' | 'ended' | 'failed';
+
+export interface LiveSession {
+  id: string;
+  project_id: string;
+  title: string;
+  kind: 'rtmp' | 'link';
+  origin_url: string | null;
+  status: LiveStatus;
+  error: string | null;
+  end_requested: boolean;
+  started_at: string | null;
+  ended_at: string | null;
+  last_seen_at: string | null;
+  created_at: string;
+  timeline_ms: number;
+  buffer: { segments: number; from_ms: number | null; to_ms: number | null };
+  window_minutes: number;
+  transcript_until_ms: number;
+  transcript_note: string | null;
+  rtmp_server: string | null;
+  stream_name: string | null;
+  /** Present only in the response that creates an OBS session: the key is never shown again. */
+  publish?: { server: string; stream_key: string };
+}
+
+export interface LiveList {
+  items: LiveSession[];
+  service_running: boolean;
+  max_sessions: number;
+}
+
+export interface LiveLine {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+}
+
+export interface LiveCut {
+  source_id: string;
+  range: {
+    start_ms: number;
+    end_ms: number;
+    duration_ms: number;
+    gaps_ms: number;
+    clamped: boolean;
+  };
 }

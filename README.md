@@ -3,9 +3,9 @@
 Self-hosted, open-source AI video clipping: long recordings → short captioned clips, fully local
 (faster-whisper + Ollama) or with your own API keys, drivable from Claude via MCP.
 
-> **Status: Milestone 6 of 11.** What works today: setup wizard, invite-only users, projects, resumable video
+> **Status: Milestone 11 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
 > uploads (multi-GB, survive dropped connections), direct video links, a browser-playable proxy, waveform and
-> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). **There is no publishing, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
+> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). and an **MCP server** so Claude can run the workflow for you with a scoped API token (stdio and HTTP; see [`docs/MCP.md`](docs/MCP.md)). Storage cleanup (off until you switch it on, with a trash and restore), backup and restore, and hardened containers are in. **There is no publishing, no OAuth for Claude custom connectors, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
 > Progress and known gaps: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
 ## Quick start (CPU-only, no accounts needed)
@@ -58,12 +58,41 @@ render use the same code. Titles and descriptions are written by the model you c
 checked against that platform's limits. Treat the limits as unverified: the official pages could not be read when they were
 recorded ([`docs/DECISIONS.md`](docs/DECISIONS.md) D-064). Nothing is published anywhere.
 
+## Automation
+Under a project, **Automation** holds rules. A rule can start by itself when a video finishes processing (or on a schedule), or only
+when you press **Run on this video**. It can transcribe, find highlights, make up to N clips above a score you set, write titles
+and descriptions, and render them, then it **stops and waits for your approval**. Approving records the decision; nothing is
+published, because publishing is not built. A video that already has a transcript keeps it.
+
+Admins get **Settings > Automation**: an emergency pause (stops everything and cancels work in progress), spend caps per day and
+month, how many runs may go at once, and an optional webhook that is sent failures and stops. Be aware of what the caps are: they
+are checked **between steps**, so one step can go past a cap; a hosted model with no known price cannot be counted, so with a cap
+set it stops the run until you add its price. Details: [`docs/DECISIONS.md`](docs/DECISIONS.md) D-077 to D-081.
+Automation looks for new videos about every 20 seconds.
+
+## Claude (MCP)
+Make a token under **API tokens**, then follow [`docs/MCP.md`](docs/MCP.md) to connect Claude Desktop (stdio) or start the optional
+HTTP server (`docker compose --profile mcp up -d mcp`). A token acts as you, with only the permissions you tick, can reach only the
+workflow (not accounts, keys or settings), lasts at most a year, and every call is recorded. Deleting a project through Claude always
+takes two steps. **Not verified here:** Claude Desktop itself (the server is tested with the MCP SDK's own client) and Claude custom
+connectors, which need OAuth that OpenClipper does not have.
+
 ## Optional: add videos from YouTube links
 Off by default. Start the extra service with `docker compose --profile ingest up -d`, then switch it on under
 **Settings**. Read the warning there first: downloading from YouTube can break its terms of service. It works best
 from a home internet connection; on a server you will usually hit YouTube's bot check. Uploading a file always works.
 
+## Optional: live streams (OBS or a live link)
+Off by default. Start the extra services with `docker compose --profile live up -d`. In a project open **Live**, create a session and
+paste the server and one-time stream key into OBS (Settings, Stream, Custom; keyframe interval 2 s). OpenClipper keeps a rolling buffer
+(2 hours by default), shows a live transcript, and lets you cut "the last 30 seconds / minute / 5 minutes" into a normal video while the
+stream keeps running. The whole stream is not saved. The RTMP port is only open on this machine unless you set `RTMP_BIND`; RTMP is not
+encrypted. A live **link** needs the link-download switch and is **not verified against YouTube**.
+
 ## Documentation
+- **Using it:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) · **Running it:** [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md)
+  (install, upgrade, backup and restore, storage, security, troubleshooting) · all settings: [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)
+  · Claude: [`docs/MCP.md`](docs/MCP.md) · API schema: [`docs/openapi.json`](docs/openapi.json)
 - Spec: [`docs/SPEC.md`](docs/SPEC.md) · Architecture: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - Decisions and verified platform facts: [`docs/DECISIONS.md`](docs/DECISIONS.md)
 - Security: [`SECURITY.md`](SECURITY.md) · Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md)

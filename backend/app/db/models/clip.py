@@ -58,6 +58,10 @@ class Clip(IdMixin, TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     current_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    # Set when an automation run made this clip; counts toward that rule's daily clip limit.
+    automation_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("automation_runs.id", ondelete="SET NULL"), index=True
+    )
 
 
 class ClipVersion(IdMixin, TimestampMixin, Base):

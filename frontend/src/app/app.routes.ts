@@ -46,6 +46,23 @@ export const routes: Routes = [
         loadComponent: () => import('./features/projects/project.page').then((m) => m.ProjectPage),
       },
       {
+        path: 'projects/:id/automation',
+        title: 'Automation',
+        loadComponent: () =>
+          import('./features/automation/automation.page').then((m) => m.AutomationPage),
+      },
+      {
+        path: 'projects/:id/live',
+        title: 'Live',
+        loadComponent: () => import('./features/live/live.page').then((m) => m.LivePage),
+      },
+      {
+        path: 'live/:id',
+        title: 'Live session',
+        loadComponent: () =>
+          import('./features/live/live-monitor.page').then((m) => m.LiveMonitorPage),
+      },
+      {
         path: 'sources/:id',
         title: 'Video',
         loadComponent: () => import('./features/sources/source.page').then((m) => m.SourcePage),
@@ -56,10 +73,21 @@ export const routes: Routes = [
         loadComponent: () => import('./features/clips/editor.page').then((m) => m.ClipEditorPage),
       },
       {
+        path: 'tokens',
+        title: 'API tokens',
+        loadComponent: () => import('./features/tokens/tokens.page').then((m) => m.TokensPage),
+      },
+      {
         path: 'ai',
         canActivate: [adminGuard],
         title: 'AI',
         loadComponent: () => import('./features/ai/ai.page').then((m) => m.AiPage),
+      },
+      {
+        path: 'storage',
+        canActivate: [adminGuard],
+        title: 'Storage',
+        loadComponent: () => import('./features/storage/storage.page').then((m) => m.StoragePage),
       },
       {
         path: 'settings',

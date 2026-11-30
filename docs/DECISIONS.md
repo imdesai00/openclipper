@@ -474,3 +474,252 @@ The owner does not want GitHub Actions minutes spent on every push. `ci.yml` now
 milestones are verified locally (backend, frontend and browser suites on a real compose stack) and the results are recorded in
 PROGRESS; a green GitHub run is no longer a recorded exit condition unless someone starts one. Nothing in the workflow publishes
 or deploys.
+
+## Milestone 8 decisions (2026-11-27)
+
+### D-072 — Milestone 7 (publishing) is skipped; M8 is built without it — accepted (human's choice)
+The human asked to start M8 while M7 is not built (and wants nothing published anywhere). Consequences: no auto-publish step, no
+per-account auto-publish opt-in, no scheduling of posts. The M8 exit criterion "semi-auto rule runs end to end" is read as: the rule
+runs transcribe -> highlights -> clips -> captions -> metadata -> render and **stops at "ready for approval"** inside OpenClipper.
+The publishing steps in SPEC §6.L are listed in PROGRESS as not built and come back with M7.
+
+### D-073 — Rule modes: manual and semi-automatic only — accepted (human's choice)
+"Fully automatic" would behave exactly like semi-automatic with nothing to publish, so it is **not offered** (honesty rule: a control
+that does not do what it says is hidden). It returns when M7 gives it something to do.
+
+### D-074 — Triggers: new source ready, and schedule — accepted (human's choice)
+"Live session ended" waits for M11. A schedule rule looks for sources in its project that no run has processed yet.
+
+### D-075 — Notification channels: in-app and webhook — accepted (human's choice), closes SPEC §17 item 6
+No SMTP in M8. The webhook goes through the same SSRF guard as direct video links; its URL is a secret (masked in the API).
+### D-076 — An unpriced model call under a spend cap stops the run — accepted (human's choice)
+`ai_usage_logs.cost_est` is NULL when the price is unknown. With a cap set, a hosted call whose price is unknown halts the run with
+the reason; local (Ollama) calls are free and always allowed. Unknown is never counted as zero.
+
+### D-077 — A run is a database row, advanced by a periodic tick — accepted
+There is no long-lived task. `automation.tick` (Celery beat, every 20 s, on the default queue, guarded by a Redis lock so two ticks
+never overlap) starts runs for new sources and moves every run on one step at a time; each step either finishes at once or starts
+the normal jobs and records their ids in `automation_runs.state`. A restart loses nothing. Triggers are found by **polling**, not
+by hooks into the pipeline, so a video is noticed up to about 20 s after it becomes ready. The run acts as **the person who owns
+the rule** through the same services the screens use (their project role limits it; the audit log shows them); if that person is
+deactivated or becomes a viewer the run halts and says so. Whoever switches a rule on becomes its owner.
+
+### D-078 — Guardrails and exactly what they guarantee — accepted
+- **Duplicate prevention:** one run per (rule, video), enforced by a unique constraint. Retry reuses the row and keeps finished steps.
+- **Clips per day (per rule):** counted from clips made by that rule's runs, in UTC days. A run is trimmed to what the limit allows,
+  and halts with the reason when none are allowed. It does not touch clips people made by hand.
+- **Spend caps (global, admin):** the caps count **all** AI spend (not just automation), in USD, UTC day and month. They are checked
+  **between steps**, before any step that can call a model. They stop the next step; they do **not** interrupt a model call or a
+  step in progress, so one step (for example highlights over many parts of a long transcript) can overshoot the cap by its own cost.
+  This is a hard stop on starting work, not a ceiling on every cent.
+- **Unknown price (D-076):** with a cap set, any model in the task's fallback chain whose price is unknown, or any call this period
+  that used tokens at an unknown price, stops the run before the call. Local models are free and always allowed.
+- **Runs at once:** at most `max_active_runs` (default 2, admin setting) so a burst of uploads cannot start everything at once.
+- **Emergency pause:** halts every run in progress, cancels the jobs they have queued or running, starts nothing new, and blocks
+  retry. Resuming does not restart halted runs: a person presses Retry.
+
+### D-079 — What "approval" means before publishing exists — accepted
+Finishing a run that made clips sets it to *waiting for approval* and notifies the rule's owner. Approve or reject records who, when and
+a note, and **does nothing else** (nothing is published, nothing is deleted). A run that made no clips (for example a transcribe-only
+rule) ends as `completed`: there is nothing to approve. A manual rule also stops at approval. The *transcribe* step is skipped when a
+transcript already exists, so automation never replaces a transcript someone has edited.
+
+### D-080 — Webhook delivery and its limits — accepted
+Only things that need attention go to the webhook (failures, stopped runs, pauses, and the test message); "ready for approval" stays in
+the app. One attempt, no retries; the outcome (`sent` or `failed` with a reason) is stored on the notification and shown in the bell. The
+address is checked against the SSRF guard when saved **and again** just before sending, redirects are not followed, and it is stored
+encrypted and shown only as a mask. **Known limit:** the address is resolved once for the check and again by the HTTP client, so a
+hostile DNS server could answer differently the second time (DNS rebinding). Mitigation is only the double check; pinning the
+connection to the checked address is not done. `DIRECT_URL_ALLOW_PRIVATE` also decides whether a webhook may point at a private
+address (self-hosters with a private ntfy need it).
+
+### D-081 — What the browser tests cover, and what they do not — accepted
+The browser suite runs real speech recognition through real rules (button-started and started by themselves), the pause banner, caps,
+the secret webhook and the bell. It does **not** run highlights, clips, metadata and render through a rule in the container: those need a
+model that answers well, and the 0.5B model does not. They are covered by integration tests with a scripted model and real ffmpeg,
+Postgres and Celery workers on the developer machine, and the render itself is covered in the container by the M6 browser test.
+
+## Milestone 9 decisions (2026-11-28)
+
+### D-082 — Milestone 9 builds stdio and HTTP with API tokens; OAuth is not built — accepted (human's choice)
+The MCP server speaks stdio (Claude Desktop) and Streamable HTTP. HTTP authenticates with the caller's own API token as a bearer;
+there is **no OAuth**, so a Claude *custom connector* (which requires OAuth) cannot be used with it, and SPEC §16.B step 20 is not
+verified and is listed as not built. Anthropic's cloud cannot be reached from the build environment either way.
+
+### D-083 — No server-side path import — accepted (human's choice)
+`add_video_source` takes a direct URL or a YouTube link, or tells the person where to upload. There is no import folder and no path
+argument anywhere, which keeps CLAUDE.md's "no user-controlled filesystem paths" rule intact.
+
+### D-084 — Publishing tools are not offered — accepted (follows D-072)
+`publish_clip` and `schedule_clip` do not exist because publishing is not built. The two-step confirmation is built and enforced for
+`delete_project`, and is ready for the publishing tools when M7 exists. There is no `publish` token scope yet.
+
+### D-085 — API tokens: what they are and the limits that make them safe to hand to an AI — accepted
+Format `ocp_` + 32 random bytes; only a SHA-256 hash is stored; the first ten characters are kept to recognise it; shown once.
+Scopes `read`, `write`, `delete`, matched to the HTTP method (GET, POST/PUT/PATCH, DELETE); none implies another. Expiry is
+required (1 to 365 days, default 90): **no permanent tokens**. A token acts as its owner and the services' role checks still apply, so
+a viewer's token cannot write whatever its scopes say. Deactivating the owner ends their tokens at once. Tokens are limited to
+**an allow-list of endpoints** (projects, sources, jobs, highlights, clips, templates, dashboard, usage, automation rules and runs,
+notifications, confirmations); sign-in, users, tokens (so a token cannot make tokens), AI providers and keys, settings, the pause,
+webhooks, uploads and the live socket need a signed-in session. Allow-list rather than deny-list on purpose: a new endpoint is out of
+reach for tokens until someone decides otherwise. Rate limit 120/minute per token (`API_TOKEN_RATE_LIMIT_PER_MINUTE`).
+
+### D-086 — Audit of tool calls is written by the API, not the MCP server — accepted
+The MCP server has no database access (SPEC), so the API records every token-authenticated request, allowed or refused, as an
+`audit_logs` row with `actor_kind = mcp`, the tool name (from an `X-MCP-Tool` header the MCP server sets), method, route, status and
+token id and name. No query string, body or token is stored. **Limit:** the tool name is whatever the caller says, so a client that
+calls the REST API directly with a token can label calls as it likes; the token id and the route are the facts.
+
+### D-087 — Two-step confirmation is enforced by the API — accepted
+`POST /confirmations` (action, target) says exactly what would happen and returns a code bound to one person, one action, one target;
+single use; five minutes (`mcp_confirmations`). A token calling `DELETE /projects/{id}` without a valid code gets 403
+`confirmation_required`. A signed-in person is unaffected (the screen asks for the typed name). Only `delete_project` exists now; the
+mechanism is general for the publishing actions M7 will add.
+
+### D-088 — Four tools beyond SPEC §6.M, and two left out — accepted
+Added because the workflow cannot be completed without them: `list_sources`, `get_highlights`, `get_clip`, `get_metadata`. Left out:
+`publish_clip` and `schedule_clip` (D-084). `get_storage_report` reports totals the dashboard already has, not per-project sizes.
+
+### D-089 — The MCP SDK and what Claude Desktop is verified against — accepted
+`mcp` 2.3.0 (MIT), pinned; its API differs from the 1.x SDK most documentation describes (`MCPServer`, snake_case result fields).
+The server is verified with **the SDK's own client**, over stdio and Streamable HTTP, not with Claude Desktop, which cannot be run in
+the build environment. SPEC §15's M9 exit ("Claude Desktop runs the MVP workflow through tools") is therefore **met only as far as
+an MCP client following the protocol can show**; a person should run it once with Claude Desktop and report.
+
+### D-090 — A bug the MCP test found in Milestone 6 — fixed
+Deleting a project that contained a rendered clip failed with HTTP 500 (the database cascade nulled a render's asset columns after
+its clip version was already gone). `delete_project` now deletes renders and clips explicitly first. A regression test fails without
+the fix (verified) and passes with it. Every earlier test deleted clips, never a whole project that held a render.
+
+## Milestone 10 decisions (2026-11-28)
+
+### D-091 — Retention is off until an admin turns it on — accepted (human's choice)
+SPEC §6.N's defaults (temp files 24 h, failed-job files 7 d, sources 7 d, clips 30 d, thumbnails 30 d) are pre-filled as the suggested
+values, but **nothing is deleted automatically until an admin switches retention on**. A dry run that shows exactly what would go is
+always available. Reason: the defaults would permanently delete an original video a week after upload, and nobody should lose that to a
+default they never saw.
+
+### D-092 — Expired files go to a trash for 7 days and can be restored — accepted (human's choice)
+Retention first *soft-deletes* (the asset is hidden and refused by the media endpoint; the file stays), then, after a grace period
+(default 7 days, admin-adjustable), removes the file and the database row for good. An admin can restore from a **Storage** page during the
+grace period. Every run writes an audit record with what it touched.
+
+### D-093 — What retention covers, and what it does not — accepted
+It acts on **files** (media assets), not on database rows: a source or clip whose files expired keeps its title, transcript, highlights
+and history, and says its files were removed. Policy kinds: `temp`, `failed_job`, `source` (original, proxy, audio, waveform, scene
+data), `clip` (renders, previews, subtitles) and `thumbnail`. **Not built:** SPEC's "transcripts and metadata 90 d". Those are text a person
+may have edited, the captions of existing clips depend on the transcript, and deleting them is not a file cleanup; it needs its own
+decision. It is listed as not built and no control for it is shown.
+
+### D-094 — Leases protect files in use — accepted
+A lease is a row (asset, job, expiry) taken when a job is created, on the source's files the job will read. A lease counts while its job is
+queued or running and it has not expired (24 h safety limit, so a crashed job cannot pin a file forever). Retention never touches a leased
+asset; the dry run lists what it skipped for that reason.
+
+### D-095 — Reading Milestone 10's exit, "§16.B passes" — accepted
+§16.B (steps 17-20) needs accounts or credentials, or features that are not built: 17 needs a hosted-model key, 18-19 need publishing (M7,
+skipped), 20 needs OAuth (D-082). **They cannot pass here and are reported as SKIPPED or not built, never as passed.** M10 is judged on
+§16.A steps 14 (retention dry run and cleanup respecting leases) and 15 (restart persistence), a restore test that is actually run, the
+hardening checks and the load test, and the documentation.
+
+### D-096 — Secrets are kept out of logs, and what remains — accepted
+Found by scanning the running stack's logs after the browser tests: **73 log lines held live signed media links** (`?t=<token>`)
+and WebSocket tickets, because both uvicorn and nginx log the whole request line. Fixes: every log record passes a redaction layer
+(tokens, API tokens, bearer headers, secret-looking query parameters, passwords in URLs; `app/logging_setup.py`, also on uvicorn's
+own loggers); nginx logs the path only (`log_format` without the query); media is streamed unbuffered, which removes the nginx
+warning that printed the link. After the fixes the same scan found none. **What remains:** nginx's *error* log prints the request
+line when something goes wrong (for example a client that vanishes mid-download), and nginx cannot redact it. A link in such a line
+works for `MEDIA_URL_TTL_SECONDS` (default 10 minutes). Treat the logs of a server like this as sensitive anyway.
+
+### D-097 — Container hardening — accepted
+Application containers run with no Linux capabilities, `no-new-privileges`, a read-only root filesystem (data only in the volumes; a
+512 MB memory-backed `/tmp`), and a process-count cap (1024). Verified on the running containers (writing to `/app` and `/etc` is
+refused; effective capabilities are zero) and by running the whole browser suite on the hardened stack. PostgreSQL and Valkey get
+`no-new-privileges` only (their entrypoints need to change ownership at start-up); Ollama is left as shipped because its threads
+count toward a process cap. The admin can add `mem_limit` or CPU limits; memory and CPU limits already exist per service.
+
+### D-098 — What the security review covers, and does not — accepted
+Done and automated: every API operation is classified (public / admin / needs sign-in) and a new unclassified one fails a test;
+strangers and viewers are checked against real data with real bodies on all 57 operations that name a project, video, clip, highlight,
+rule, run, job or token; security headers on the app and the API; CORS; cookie flags; no credential in page storage; dependency
+audit (pip-audit, npm audit: none known on 2026-11-28); a repository and log secret scan. **Not done:** an independent human review or
+penetration test; fuzzing of the upload and media parsers beyond ffprobe validation; a review of the Ollama container; a threat model
+for the optional YouTube download worker beyond the SSRF guard. `SECURITY.md` says the project has had no independent review, and it
+still has not.
+
+### D-099 — Job leases are released when the job ends — accepted
+D-094 said a lease only counts while its job is queued or running and lapses after a day. The older pipeline test also requires that no
+lease row is left behind once a job has ended, so the leases taken at job creation are now deleted when the job succeeds, fails or is
+cancelled (the safety expiry still covers a job that crashes without ending). A retried job is protected by the project-level rule (a
+project with a job queued or running is off limits to retention) and by the runner's own per-stage lease on the original.
+
+## Milestone 11 decisions (2026-11-29)
+
+### D-100 — Milestone 11 scope — accepted (human's choice)
+Built: live sessions fed by **OBS (RTMP through MediaMTX)** and by **a YouTube live link through yt-dlp**; a long-running `live-worker`
+that keeps a rolling buffer, detects disconnects and reconnects within a grace period, and cleans up; a **live transcript** (windowed
+speech recognition, a few seconds behind); a monitor page where a person **cuts a clip by hand** (the last N minutes, or a range) from
+the buffer while the stream is still running. **Not built:** automatic highlight suggestions during a stream (SPEC §6.J's sliding-window
+highlight checks, candidate timestamps), CPU/RAM/GPU session budgets beyond a session-count limit, Twitch and Discord.
+**The YouTube link path is built but its YouTube-specific part is NOT VERIFIED:** no YouTube download has ever worked from this
+environment (D-026: TLS interception here, a bot check from a datacenter). The recorder is tested with a real local HLS live stream
+through yt-dlp; a real-YouTube test is SKIPPED with that reason, and the app labels the control accordingly. It sits behind the existing
+admin switch for link downloads and the ownership attestation.
+
+### D-101 — How a session works — accepted
+A session has a state (`waiting`, `live`, `reconnecting`, `ended`, `failed`). OBS pushes to MediaMTX at
+`rtmp://<host>:1935/live` with the stream key `<session id>?key=<secret>`: the **session id is the path and the secret travels as a
+query parameter**, so the path (which MediaMTX logs) is not secret. MediaMTX asks the API to authorise every publish and read (HTTP
+authentication); the API accepts a publisher only for a session that is waiting or live with the right secret (compared as a hash),
+and a reader only if it is the live worker. The secret is shown once, when the session is made. The auth callback is not reachable
+from outside: nginx answers 404 for it, and the API refuses a request that came through a proxy.
+
+### D-102 — The live worker is a service, not a task — accepted (SPEC)
+A separate long-running process (`python -m app.live`, compose profile `live`, built from the image that already has yt-dlp), because a
+stream consumer runs for hours. It uses Celery only for things that finish: speech recognition of a window (on the `asr` queue) and cutting
+a clip (on the `media` queue). It publishes a heartbeat so the API can refuse to start a session nobody would record.
+
+### D-103 — The buffer — accepted
+Stream-copied MPEG-TS segments (about 6 s; with `-c copy` they end at a keyframe, so OBS should use a 2 s keyframe interval) in
+`/data/live/<session>/`, indexed in the database with their real start and end times on the session's own timeline. A rolling window
+(default 120 minutes) is kept while the stream runs; after the stream ends the remaining buffer is kept for a while (default 6 hours) so a
+clip can still be cut, then removed. **The whole stream is not saved as a recording**; only what is cut becomes a video in the project.
+Segments are never touched by the storage retention (they are working files, not media assets).
+
+### D-104 — Cutting a clip — accepted
+A cut is an ordinary job (`cut_live`): it joins the buffered segments that cover the range, re-encodes that range to an MP4 (so the cut is
+frame-accurate, not keyframe-rough), stores it as the new video's original, and then the usual processing runs (checks, a playable copy,
+a waveform, a thumbnail). The result is a normal video in the project (kind "live cut") that the person transcribes, edits and renders like any
+other. Cutting never interrupts the recording.
+
+### D-105 — The live transcript — accepted
+Every 30 s of new audio is sent to the speech service as one window and the words are appended to the session's transcript with their time
+on the session's timeline. A word cut in half at a window edge may be wrong; this transcript is for reading while the stream runs and for
+choosing a range. A clip gets its own, proper transcript when it is processed. If the speech service is not running, recording continues and
+the page says the live transcript is off and why.
+
+### D-106 — Limits and exposure — accepted
+`LIVE_MAX_SESSIONS` (default 2) concurrent sessions; a third is refused with a clear message. Only the session count is limited: **CPU, RAM and
+GPU budgets are not measured**. The RTMP port is published on `127.0.0.1` only by default (`RTMP_BIND` changes it); anyone who can reach it
+still needs a valid secret, but RTMP itself is unencrypted, so a stream key sent over the internet can be seen on the wire.
+
+### D-107 — As built: how the pieces were checked, and four changes from the plan — accepted (2026-11-29)
+- **Real stand-ins, not mocks.** The tests run a real MediaMTX container (`bluenviron/mediamtx:1.21.4`, host network, random ports), push RTMP to it
+  with ffmpeg the way OBS does, record it with the real live worker, and cut with a real Celery worker. **Not run: OBS itself** (ffmpeg is the
+  stand-in) **and any real YouTube live stream**.
+- **A refused publish or read answers 403, not 401.** MediaMTX treats any non-2xx as "no". The security-matrix test defines "open without signing in"
+  as "answers with anything but 401", so a 401 would have made the callback look like a protected route. `POST /live/auth` is therefore listed as
+  public in that test (it answers only yes or no, only to a caller without proxy headers, and nginx hides it).
+- **MediaMTX's own MoQ server is switched off** (`moq: no`). It is on by default in 1.21, wants to write a TLS key into its read-only root and is not
+  used. Every other protocol except RTMP in and RTSP out is off too.
+- **Link sessions do not reconnect.** yt-dlp ending means the stream ended; if nothing was recorded the session fails with the reason (yt-dlp's own
+  classification). Only OBS sessions get a reconnect grace period (default 60 s), because a dropped OBS connection is routine and a finished
+  live link is not.
+- **A worker restart makes a gap, not a failure.** The recorder dies with the worker; on the next tick the session is `reconnecting` and, when the
+  stream is there, a new epoch folder starts and the timeline keeps counting from the wall clock. A waiting session nobody pushed to expires after 6 hours.
+
+### D-108 — The live transcript is small on purpose — accepted (2026-11-29)
+`LIVE_ASR_MODEL` (default `tiny`) is used for live windows so it keeps up with real time; it is an ordinary speech model the admin has already
+downloaded, and the `asr` worker answers through a short-lived Redis key (no Celery result backend). Only the segments are stored (not words).
+A window that fails still advances the position so one bad window cannot stall the transcript; if the transcript falls more than two minutes
+behind, it **skips ahead** and says so on the page. **The accuracy of the live transcript was checked on generated speech only** (espeak-ng).

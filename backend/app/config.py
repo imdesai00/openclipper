@@ -33,6 +33,17 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=list, alias="CORS_ORIGINS")
     enable_api_docs: bool = Field(False, alias="ENABLE_API_DOCS")
 
+    # Live sessions (D-100 to D-106)
+    live_dir: str = Field("/data/live", alias="LIVE_DIR")
+    live_max_sessions: int = Field(2, alias="LIVE_MAX_SESSIONS", ge=0, le=20)
+    live_window_minutes: int = Field(120, alias="LIVE_WINDOW_MINUTES", ge=5, le=1440)
+    live_keep_after_end_hours: int = Field(6, alias="LIVE_KEEP_AFTER_END_HOURS", ge=0, le=168)
+    live_reconnect_grace_seconds: int = Field(60, alias="LIVE_RECONNECT_GRACE_SECONDS", ge=5, le=3600)
+    live_asr_model: str = Field("tiny", alias="LIVE_ASR_MODEL")  # small and fast: it must keep up with real time
+    mediamtx_api_url: str = Field("http://mediamtx:9997", alias="MEDIAMTX_API_URL")
+    mediamtx_rtsp_url: str = Field("rtsp://mediamtx:8554", alias="MEDIAMTX_RTSP_URL")
+    rtmp_public_host: str = Field("localhost:1935", alias="RTMP_PUBLIC_HOST")
+    api_token_rate_limit_per_minute: int = Field(120, alias="API_TOKEN_RATE_LIMIT_PER_MINUTE")
     login_rate_limit_per_ip: int = Field(20, alias="LOGIN_RATE_LIMIT_PER_IP")
     login_rate_limit_per_email: int = Field(8, alias="LOGIN_RATE_LIMIT_PER_EMAIL")
     login_rate_window_seconds: int = Field(300, alias="LOGIN_RATE_WINDOW_SECONDS")

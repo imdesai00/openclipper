@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, IdMixin, TimestampMixin
 
-SOURCE_KINDS = ("upload", "direct_url", "ytdlp")
+SOURCE_KINDS = ("upload", "direct_url", "ytdlp", "live_cut")
 SOURCE_STATUSES = ("pending", "processing", "ready", "failed")
 JOB_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
 STAGE_STATUSES = ("pending", "running", "succeeded", "skipped", "failed", "cancelled")
@@ -137,6 +137,8 @@ class VideoSource(IdMixin, TimestampMixin, Base):
     scenes_asset_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("media_assets.id", ondelete="SET NULL"), index=True
     )
+    # Set when retention removes this video's files. The row, transcript, highlights and clips stay; the files do not.
+    files_removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )

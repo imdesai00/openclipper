@@ -14,6 +14,7 @@ from app.pipeline.stages import (
     clip_thumbnail,
     detect_scenes,
     extract_audio,
+    live_cut,
     proxy,
     thumbnail,
     validate,
@@ -80,6 +81,7 @@ def _highlights_params(settings: Settings, job_params: dict[str, Any] | None = N
 
 STAGES: dict[str, StageDef] = {
     "download": StageDef("download", "media", _download_run, _download_params),
+    "live_cut": StageDef("live_cut", "media", live_cut.run, live_cut.params),
     "validate": StageDef("validate", "media", validate.run, validate.params),
     "proxy": StageDef("proxy", "media", proxy.run, proxy.params),
     "waveform": StageDef("waveform", "media", waveform.run, waveform.params),
@@ -122,6 +124,11 @@ def stage_names_for_job(job_kind: str, source_kind: str) -> list[str]:
         return list(RENDER_STAGES)
     if job_kind == RENDER_PREVIEW:
         return list(PREVIEW_STAGES)
+    if source_kind == "live_cut":
+        return [
+            "live_cut",
+            *COMMON_STAGES,
+        ]  # a video cut from a live stream: join the buffered segments, then the usual
     return COMMON_STAGES if source_kind == "upload" else ["download", *COMMON_STAGES]
 
 

@@ -2,6 +2,8 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import {
   LucideFolderOpen,
+  LucideHardDrive,
+  LucideKeyRound,
   LucideLayoutDashboard,
   LucideLogOut,
   LucideMoon,
@@ -14,6 +16,7 @@ import {
 import { AuthService } from '../../core/auth.service';
 import { RealtimeService } from '../../core/realtime.service';
 import { ThemeService } from '../../core/theme.service';
+import { NotificationsBell } from './notifications.component';
 
 @Component({
   selector: 'app-shell',
@@ -23,12 +26,15 @@ import { ThemeService } from '../../core/theme.service';
     RouterLinkActive,
     LucideLayoutDashboard,
     LucideFolderOpen,
+    LucideHardDrive,
+    LucideKeyRound,
     LucideSettings,
     LucideSparkles,
     LucideUsers,
     LucideLogOut,
     LucideSun,
     LucideMoon,
+    NotificationsBell,
   ],
   template: `
     <div class="min-h-screen md:flex">
@@ -54,6 +60,13 @@ import { ThemeService } from '../../core/theme.service';
           >
             <svg lucideFolderOpen class="size-4" aria-hidden="true"></svg> Projects
           </a>
+          <a
+            routerLink="/tokens"
+            routerLinkActive="bg-zinc-100 dark:bg-zinc-800"
+            class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <svg lucideKeyRound class="size-4" aria-hidden="true"></svg> API tokens
+          </a>
           @if (auth.isAdmin()) {
             <a
               routerLink="/ai"
@@ -61,6 +74,13 @@ import { ThemeService } from '../../core/theme.service';
               class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
             >
               <svg lucideSparkles class="size-4" aria-hidden="true"></svg> AI
+            </a>
+            <a
+              routerLink="/storage"
+              routerLinkActive="bg-zinc-100 dark:bg-zinc-800"
+              class="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <svg lucideHardDrive class="size-4" aria-hidden="true"></svg> Storage
             </a>
             <a
               routerLink="/settings"
@@ -88,6 +108,7 @@ import { ThemeService } from '../../core/theme.service';
             {{ auth.user()?.display_name }}
             <span class="badge ml-1">{{ auth.user()?.role }}</span>
           </span>
+          <app-notifications #bell />
           <button
             type="button"
             class="btn btn-secondary px-2.5"
@@ -104,6 +125,17 @@ import { ThemeService } from '../../core/theme.service';
             <svg lucideLogOut class="size-4" aria-hidden="true"></svg> Sign out
           </button>
         </header>
+        @if (bell.status().paused) {
+          <p
+            class="border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+            role="status"
+          >
+            Automation is paused by an admin{{
+              bell.status().pause_reason ? ': ' + bell.status().pause_reason : '.'
+            }}
+            Nothing new will start until it is resumed.
+          </p>
+        }
         <main class="flex-1 p-4 md:p-8"><router-outlet /></main>
       </div>
     </div>

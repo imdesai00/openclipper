@@ -5,6 +5,12 @@ x-backend: &backend
   build: { context: ./backend, target: runtime }
   image: openclipper-backend:dev
   restart: unless-stopped
+  # Hardening (docs/SECURITY.md): no privilege escalation, no Linux capabilities, a read-only root filesystem (data lives in
+  # the volumes; /tmp is a small memory-backed scratch area) and a cap on processes so a runaway cannot fork the host to death.
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp:size=512m,mode=1777"]
   env_file: .env
   environment: &backend-env
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-openclipper}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-openclipper}
@@ -15,6 +21,7 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-openclipper}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -32,6 +39,7 @@ services:
   redis:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     command: ["valkey-server", "--appendonly", "yes", "--save", "60", "1"]
     volumes: [redisdata:/data]
     healthcheck:
@@ -81,7 +89,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
-    deploy: { resources: { limits: { cpus: "1.0", memory: 1g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.0", memory: 1g } } }
 
   worker-media:
     <<: *backend
@@ -96,7 +104,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    deploy: { resources: { limits: { cpus: "3.0", memory: 3g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "3.0", memory: 3g } } }
 
   # Speech recognition (faster-whisper). Its own image because it carries the ASR libraries; no model is baked in.
   # An admin picks the model under Settings > Speech; it downloads once into the `asrmodels` volume.
@@ -115,7 +123,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-    deploy: { resources: { limits: { cpus: "4.0", memory: 4g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "4.0", memory: 4g } } }
 
   # Highlight detection: one model call per transcript window, through whichever provider you routed the "highlight" task to.
   # Same image as the API; it only needs to reach the model server (the included Ollama, or your hosted provider).
@@ -135,7 +143,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    deploy: { resources: { limits: { cpus: "1.0", memory: 1g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.0", memory: 1g } } }
 
   worker-default:
     <<: *backend
@@ -149,7 +157,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
-    deploy: { resources: { limits: { cpus: "1.0", memory: 1g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.0", memory: 1g } } }
 
   beat:
     <<: *backend
@@ -163,7 +171,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
-    deploy: { resources: { limits: { cpus: "0.5", memory: 256m } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "0.5", memory: 256m } } }
 
   # ---- Optional: link downloads through yt-dlp. Start with `docker compose --profile ingest up -d`.
   # Off by default (DECISIONS D-010). It is also switched off in the app until an admin enables it.
@@ -173,6 +181,10 @@ services:
     build: { context: ./backend, target: ingest }
     image: openclipper-ingest:dev
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
     command: ["celery", "-A", "app.tasks.celery_app:celery_app", "worker", "-Q", "ingest", "-c", "1", "-n", "ingest@%h", "--loglevel=INFO"]
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-openclipper}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-openclipper}
@@ -191,13 +203,73 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
-    deploy: { resources: { limits: { cpus: "1.5", memory: 2g } } }
+    deploy: { resources: { limits: { pids: 1024, cpus: "1.5", memory: 2g } } }
+    networks: [internal]
+
+  # ---- Optional: live sessions (OBS push, or a live link). Start with `docker compose --profile live up -d`.
+  # MediaMTX takes the RTMP push (port 1935, bound to this machine only unless you set RTMP_BIND); the live worker records it.
+  # The stream key is checked by the API on every connection, so an unknown or ended session cannot publish.
+  mediamtx:
+    profiles: ["live"]
+    image: bluenviron/mediamtx:1.21.4
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    volumes: ["./deploy/mediamtx.yml:/mediamtx.yml:ro"]
+    ports: ["${RTMP_BIND:-127.0.0.1}:${RTMP_PORT:-1935}:1935"]
+    depends_on:
+      api: { condition: service_healthy }
+    deploy: { resources: { limits: { pids: 512, cpus: "1.0", memory: 512m } } }
+    networks: [internal]
+
+  live-worker:
+    profiles: ["live"]
+    build: { context: ./backend, target: ingest }
+    image: openclipper-ingest:dev
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    command: ["python", "-m", "app.live"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-openclipper}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-openclipper}
+      REDIS_URL: redis://redis:6379/0
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      YTDLP_PROXY: ${YTDLP_PROXY:-}
+      LIVE_WINDOW_MINUTES: ${LIVE_WINDOW_MINUTES:-120}
+      LIVE_KEEP_AFTER_END_HOURS: ${LIVE_KEEP_AFTER_END_HOURS:-6}
+      LIVE_RECONNECT_GRACE_SECONDS: ${LIVE_RECONNECT_GRACE_SECONDS:-60}
+      LIVE_ASR_MODEL: ${LIVE_ASR_MODEL:-tiny}
+      MEDIAMTX_API_URL: http://mediamtx:9997
+      MEDIAMTX_RTSP_URL: rtsp://mediamtx:8554
+    volumes: [appdata:/data, ytdlplib:/data/ytdlp-lib]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      mediamtx: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import redis,sys,os;sys.exit(0 if redis.Redis.from_url(os.environ['REDIS_URL']).exists('live:heartbeat') else 1)\""]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    deploy: { resources: { limits: { pids: 1024, cpus: "2.0", memory: 2g } } }
     networks: [internal]
 
   frontend:
     build: { context: ./frontend }
     image: openclipper-frontend:dev
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    pids_limit: 1024
     ports: ["${HTTP_PORT:-8080}:8080"]
     depends_on:
       api: { condition: service_healthy }
@@ -207,6 +279,34 @@ services:
       timeout: 3s
       retries: 10
     networks: [internal, public]
+
+  # Optional MCP server so Claude can drive OpenClipper: `docker compose --profile mcp up -d mcp`. It speaks plain HTTP on
+  # 127.0.0.1 only; each caller sends their own API token (Settings > API tokens). It has no database access.
+  mcp:
+    profiles: ["mcp"]
+    build: { context: ./mcp }
+    image: openclipper-mcp:dev
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    pids_limit: 1024
+    environment:
+      OPENCLIPPER_URL: http://api:8000
+      OPENCLIPPER_PUBLIC_URL: ${MCP_PUBLIC_URL:-http://127.0.0.1:${HTTP_PORT:-8080}}
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8765"
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
+    ports: ["127.0.0.1:${MCP_PORT:-8765}:8765"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8765), 2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
 
 networks:
   internal: {}   # outbound access is needed later (model downloads, platform APIs); no ports published

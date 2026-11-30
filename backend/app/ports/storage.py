@@ -20,6 +20,7 @@ class InvalidKeyError(StorageError):
 @dataclass(frozen=True)
 class ObjectStat:
     size: int
+    modified: float | None = None  # seconds since the epoch, when the backend can say
 
 
 class StorageBackend(Protocol):

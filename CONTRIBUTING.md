@@ -37,3 +37,8 @@ never as passed. Run `make lint` before committing. Adding a dependency means ch
 re-running `python3 scripts/gen_licenses.py`.
 
 By contributing you agree your work is licensed under AGPL-3.0-only.
+
+## Operations scripts
+`make backup`, `make restore BACKUP=... YES=1`, `make restore-test` (destroys the data of the stack it runs against: use a test
+stack), `python3 scripts/check_secrets.py [--logs]`, `python3 scripts/loadtest.py`, and `backend/.venv/bin/python scripts/gen_docs.py`
+(regenerates `docs/CONFIGURATION.md` and `docs/openapi.json`; commit the result).

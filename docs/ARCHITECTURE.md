@@ -379,3 +379,111 @@ rendered clips and renders that failed their checks.
 
 **Image**: the backend image installs `fontconfig`, `fonts-liberation`, `fonts-dejavu-core` and sets `XDG_CACHE_HOME=/tmp/.cache`
 (the app user's home is read-only). Licence question: D-068.
+
+## 20. As built in Milestone 8
+
+Automation engine, guardrails, notifications. Decisions: DECISIONS D-072 to D-081. Publishing (M7) is not built.
+
+**Tables** (migration `0007`): `automation_rules` (project, name, enabled, mode `manual|semi`, `trigger`, `steps`, `config`, `limits`,
+`include_existing`, `last_fired_at`, `created_by`), `automation_runs` (rule, project, source, `trigger_kind`, `status`, `step`, `state`
+jsonb with done steps / job ids / clip ids / notes, `reason`, decision fields; **unique (rule, source)**), `notifications` (user, kind,
+title, body, link, `read_at`, `webhook_status`, `webhook_error`), and `clips.automation_run_id` (set null on delete). Run statuses:
+`running, awaiting_approval, approved, rejected, completed, failed, halted, cancelled`. Global switches live in `settings`
+(`automation`: pause, spend caps, max active runs; `notify`: the encrypted webhook).
+
+**Code**: `services/automation_logic.py` (pure: validation, candidate selection, limits, spend verdict), `automation.py` (rules, runs,
+the engine: `tick`, `advance`, `halt_running`), `automation_settings.py` (pause, caps, spend totals from `ai_usage_logs`),
+`notifications.py` (in-app rows, webhook). `tasks/automation.py` holds the two Celery tasks (`automation.tick` every 20 s, `notify.deliver`)
+and nothing else. The engine calls the same services as the screens (`transcripts`, `highlights`, `clips`, `clip_metadata`) as the rule's
+owner; it adds no processing of its own. Steps: transcribe (skipped when a transcript exists) -> highlights -> clips -> metadata -> render.
+
+**API**: `GET|POST /projects/{id}/automation/rules`, `GET|PUT|DELETE /automation/rules/{id}`, `GET|POST /automation/rules/{id}/runs`,
+`GET /automation/runs/{id}`, `POST /automation/runs/{id}/{cancel,retry,approve,reject}`, `GET /automation/status` (everyone),
+`GET|PUT /automation/settings`, `POST /automation/pause-all`, `POST /automation/resume`, `PUT /automation/webhook`,
+`POST /automation/webhook/test` (admin), `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all`.
+
+**Frontend**: `projects/:id/automation` (rules, rule form, runs with approve/reject/retry/cancel), a bell with unread count and a paused
+banner in the shell (polling every 30 s), and an Automation card in Settings (pause, caps, webhook).
+
+## 21. As built in Milestone 9
+
+MCP server, API tokens, confirmations, audit of tool calls. Decisions: DECISIONS D-082 to D-090. Guide: `docs/MCP.md`.
+
+**Tables** (migration `0008`): `api_tokens` (user, name, SHA-256 hash, prefix, scopes, `expires_at` required, `last_used_at`,
+`revoked_at`) and `mcp_confirmations` (user, token, action, target, hash of the code, summary, `expires_at`, `used_at`).
+
+**API side**: `security/api_tokens.py` (pure: token format, scope per HTTP method, the endpoint allow-list), `services/api_tokens.py`
+(create / list / revoke, authenticating a request, the per-token rate limit, audit rows, creating and consuming confirmations),
+`api/v1/tokens.py` (`GET|POST /tokens`, `DELETE /tokens/{id}`, `POST /confirmations`; session-only). `current_user` now accepts either a
+session token or an `ocp_` token; for a token it checks the allow-list, scope and rate limit and marks the request, and the request
+middleware writes the audit row after the response. `DELETE /projects/{id}` asks a token for a valid confirmation code.
+
+**MCP package** (`mcp/`, own `pyproject.toml` and lockfile, image `openclipper-mcp`): `config.py`, `client.py` (the only way it talks to
+OpenClipper: the REST API with the caller's token; errors become short messages), `models.py` (typed results), `tools.py` (21 tools,
+each a thin REST call), `server.py` (stdio: one token from the environment; Streamable HTTP: the caller's own `Authorization` header,
+DNS-rebinding protection on), `__main__.py` (`stdio` | `http`). It imports nothing from `backend/app` and has no database access.
+Compose service `mcp` (profile `mcp`, published on `127.0.0.1:8765` only).
+
+**Frontend**: `API tokens` page (make, show once with a ready Claude Desktop configuration, list with state and last use, revoke).
+
+## 22. As built in Milestone 10
+
+Retention, backup and restore, hardening, load test, documentation. Decisions: DECISIONS D-091 to D-098. Guide: `docs/ADMIN_GUIDE.md`.
+
+**Tables** (migration `0009`): `retention_policies` (a project's own lifetime for one kind of file; the global policy is in `settings`
+under `retention`) and `video_sources.files_removed_at`. `asset_leases` (already present) is now taken at job creation. Soft delete
+uses the existing `media_assets.deleted_at`.
+
+**Code**: `services/retention_logic.py` (pure: which asset kinds belong to which policy kind, validating a policy, expiry and trash
+timing, quota levels, orphan detection), `services/retention.py` (planning, running with a dry run, trash, restore, orphan sweep,
+quota warnings), `api/v1/storage.py` (admin; plus a project owner's `PUT /projects/{id}/retention`), `tasks/retention.py` (hourly:
+quota check always, cleanup only if enabled). A `files_removed` guard refuses work that needs a video whose files are gone.
+`StorageBackend.stat` now returns the file's modification time so the orphan sweep never touches a file that may be mid-write.
+
+**Operations**: `scripts/backup.sh`, `scripts/restore.sh`, `scripts/restore_test.py`, `scripts/check_secrets.py`,
+`scripts/loadtest.py`, `scripts/gen_docs.py`; Makefile targets `backup`, `restore`, `restore-test`. Backup and restore run as the app user
+and stream the archive, so they need no root and no capabilities.
+
+**Hardening** (compose): application containers drop all capabilities, forbid privilege escalation, use a read-only root and a small
+`/tmp` tmpfs, and have a process cap. nginx: no version, `Permissions-Policy` and `Cross-Origin-Opener-Policy`, access log without
+query strings, media streamed unbuffered, and the API address re-resolved per request (an upgrade that replaced only the API used to
+leave nginx answering 502). API: `Permissions-Policy`, HSTS when `COOKIE_SECURE`, and a redaction layer on every log record.
+
+**Frontend**: an admin **Storage** page (usage, rules, preview, remove, trash, stray files) and a notice on a video whose files were
+removed.
+
+## 23. As built in Milestone 11 (Live)
+
+```
+OBS --RTMP :1935--> MediaMTX --RTSP (private network)--> live worker (ffmpeg -c copy, 6 s MPEG-TS pieces, /data/live/<session>/eNNN/)
+live link --yt-dlp stdout--pipe--> ffmpeg  (same pieces)                                   |
+MediaMTX --HTTP: may this publish/read?--> API  POST /live/auth                            +--> live_segments (Postgres; times only)
+                                                                                           +--> every ~30 s of audio --Celery asr--> live_transcript_segments
+browser: Live page (create, key shown once) and monitor (status, transcript, cut)
+cut --> new VideoSource(kind "live_cut") + ordinary ANALYZE job: live_cut stage -> validate -> proxy -> waveform -> thumbnail
+```
+
+**Who may do what.** MediaMTX asks the API for every publish and every read (`authMethod: http`). Publish: only to `live/<session id>`, over RTMP,
+with the right `?key=` secret (stored only as a SHA-256 hash, shown once), while the session is waiting, live or reconnecting and not asked to end.
+Read: only the user `liveworker` with a password derived from `APP_JWT_SECRET`. Everything else is refused with 403. The endpoint answers only
+a caller with no proxy headers, and nginx returns 404 for it. API tokens cannot reach `/live` (not in their allow-list).
+
+**Services.** `mediamtx` and `live-worker` are in the compose profile `live`; both are hardened like the rest. The worker is an asyncio process
+(`python -m app.live`), one `SessionRunner` per active session, ticking every 2 s: start or stop the recorder, read ffmpeg's segment index into
+`live_segments`, move the state (`waiting` -> `live` -> `reconnecting` -> `ended` / `failed`), prune past the rolling window, feed the transcript.
+State is in the database, so a restarted worker picks sessions up again. It writes `live:heartbeat` to Redis (30 s expiry); the API refuses to
+create a session without it (`live_unavailable`) and the Live page says so.
+
+**Buffer.** `/data/live/<session>/eNNN/seg-NNNNNN.ts` plus `index.csv`; one folder per stretch (a reconnect starts a new `eNNN`). The timeline is
+milliseconds since the session started. Rolling window 120 min; kept 6 h after the end; swept every 10 min together with folders no session owns.
+These files are working files, outside storage retention and the asset tables (no binary media in Postgres; only names and times).
+
+**Cut.** `POST /live/{id}/cut` plans the range with `live_logic.plan_cut` (clamps to the buffer, refuses under 1 s or over 30 min, reports gaps),
+creates a `live_cut` source and an analyze job. The `live_cut` stage validates every name against `^e\d{3}/seg-\d{6}\.ts$`, concatenates and
+re-encodes (x264 veryfast + AAC), so the cut is frame-accurate. The result is a normal video; it cannot be "reprocessed" (the buffer is gone).
+
+**Pure logic** (`services/live_logic.py`, 45 unit tests): keys and secrets, `authorise`, state transitions, segment index parsing, cut planning,
+pruning, transcript windows.
+
+**Limits.** `LIVE_MAX_SESSIONS` (default 2) counts sessions only; **CPU, RAM and GPU are not budgeted**. RTMP is unencrypted; the port is bound to
+127.0.0.1 unless `RTMP_BIND` says otherwise. The link path is **not verified against YouTube** (tested with a local HLS live stream through the real yt-dlp).

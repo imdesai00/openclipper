@@ -21,6 +21,7 @@ from app.schemas.media import (
     ProjectUpdateIn,
     SourceOut,
 )
+from app.services import api_tokens as api_tokens_svc
 from app.services import projects as svc
 from app.services import sources as sources_svc
 from app.services.access import Need, require_project
@@ -108,6 +109,7 @@ async def delete(
     storage: StorageDep,
     settings: SettingsDep,
 ) -> Response:
+    await api_tokens_svc.require_confirmation(session, request, user, "delete_project", str(project_id))
     await svc.delete_project(session, storage, settings, user, project_id, body.confirm_name, client_ip(request))
     return Response(status_code=204)
 

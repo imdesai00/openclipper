@@ -12,7 +12,9 @@ from app.config import Settings
 from app.db.models import User
 from app.errors import forbidden, unauthorized
 from app.ports.storage import StorageBackend
+from app.security import api_tokens
 from app.security.tokens import decode_access_token
+from app.services import api_tokens as api_tokens_svc
 
 CSRF_HEADER = "x-openclipper-client"
 
@@ -54,6 +56,8 @@ async def current_user(request: Request, session: DbDep, settings: SettingsDep) 
     scheme, _, token = header.partition(" ")
     if scheme.lower() != "bearer" or not token:
         raise unauthorized()
+    if api_tokens.is_api_token(token):  # a scoped API token, not a signed-in session
+        return await api_tokens_svc.authenticate(request, session, settings, token)
     claims = decode_access_token(token, settings)
     user = await session.get(User, claims.user_id)
     if user is None or not user.is_active:

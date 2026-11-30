@@ -49,25 +49,24 @@ def run(cmd: list[str], cwd: Path) -> str:
 
 
 def python_rows() -> list[tuple[str, str, str]]:
-    # --extra asr: the speech worker image ships these too (see the Dockerfile `asr` target)
-    out = run(["uv", "export", "--no-dev", "--extra", "asr", "--frozen", "--no-hashes", "--no-emit-project"],
-              ROOT / "backend")
-    names = sorted({m.group(1).lower() for m in re.finditer(r"^([A-Za-z0-9_.\-]+)==", out, re.M)})
-    venv_site = next((ROOT / "backend/.venv/lib").glob("python3.*/site-packages"))
-    dists = {d.metadata["Name"].lower().replace("_", "-"): d
-             for d in metadata.distributions(path=[str(venv_site)])}
-    rows = []
-    for n in names:
-        d = dists.get(n.replace("_", "-"))
-        if d is None:  # platform-specific / optional, not installed on Linux: not part of what ships
-            continue
-        lic = d.metadata.get("License-Expression") or d.metadata.get("License") or ""
-        if not lic or len(lic) > 80:
-            cls = [c.split("::")[-1].strip() for c in d.metadata.get_all("Classifier") or []
-                   if c.startswith("License ::")]
-            lic = "; ".join(cls) or lic.splitlines()[0][:80] if lic else "UNKNOWN"
-        rows.append((n, d.version, lic.strip()))
-    return rows
+    """Runtime packages of every Python image we build: the backend (with the speech extra, see the Dockerfile `asr`
+    target) and the MCP server. A package in both is listed once."""
+    seen: dict[str, tuple[str, str, str]] = {}
+    for project, extra in (("backend", ["--extra", "asr"]), ("mcp", [])):
+        out = run(["uv", "export", "--no-dev", *extra, "--frozen", "--no-hashes", "--no-emit-project"], ROOT / project)
+        names = sorted({m.group(1).lower() for m in re.finditer(r"^([A-Za-z0-9_.\-]+)==", out, re.M)})
+        venv_site = next((ROOT / project / ".venv/lib").glob("python3.*/site-packages"))
+        dists = {d.metadata["Name"].lower().replace("_", "-"): d for d in metadata.distributions(path=[str(venv_site)])}
+        for n in names:
+            d = dists.get(n.replace("_", "-"))
+            if d is None:  # platform-specific / optional, not installed on Linux: not part of what ships
+                continue
+            lic = d.metadata.get("License-Expression") or d.metadata.get("License") or ""
+            if not lic or len(lic) > 80:
+                cls = [c.split("::")[-1].strip() for c in d.metadata.get_all("Classifier") or [] if c.startswith("License ::")]
+                lic = "; ".join(cls) or lic.splitlines()[0][:80] if lic else "UNKNOWN"
+            seen.setdefault(n, (n, d.version, lic.strip()))
+    return sorted(seen.values())
 
 
 def npm_rows() -> list[tuple[str, str, str]]:
@@ -121,6 +120,7 @@ OpenClipper itself is AGPL-3.0-only (see `LICENSE`).
 | ffmpeg / ffprobe (Debian package inside the backend image) | GPL-2.0-or-later (Debian builds include x264 and other GPL parts) | Run as a separate process through an argument list; never linked into OpenClipper's code, so it does not change our license. Anyone redistributing the image must honour the GPL for that package. |
 | yt-dlp (optional `ingest` image only) | Unlicense | Downloads from sites may break their terms of service, see README |
 | Deno (optional `ingest` image only) | MIT | JavaScript runtime that yt-dlp needs for YouTube |
+| MediaMTX 1.21.4 (optional `live` profile, image `bluenviron/mediamtx`) | MIT | Separate container that receives the RTMP push; only talks to OpenClipper over HTTP and RTSP. Not modified, not linked |
 | chrislusf/seaweedfs:4.55 (CI and the planned `s3` profile) | Apache-2.0 | Used for the S3 contract tests |
 | ollama/ollama:0.40.18 | MIT | Runs local models. **Model weights are not part of OpenClipper and carry their own licenses** (for example Llama and Gemma have custom terms; Qwen 2.5 small models are Apache-2.0). Whoever downloads a model accepts its license. |
 | Whisper model weights (downloaded at runtime, not shipped) | MIT | the Systran faster-whisper tiny, base and small model cards list `license:mit` (checked 2026-11-27); the original OpenAI Whisper repository is MIT. Other models in the list (medium, large-v3, distil-large-v3) were not individually checked: check a model's card before using it commercially. |

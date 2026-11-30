@@ -8,8 +8,12 @@
 | 3 | AI providers | **done, with five hosted providers unverified live** (see below) | |
 | 4 | Transcription | **done** (merged; CI green on b18de45) | no diarization (D-046); accuracy measured on generated speech only |
 | 5 | Scene + highlight detection, review UI | **done** (CI green on ee0e135; see below) | a 0.5B local model works but is a poor judge; no default model recommended |
-| 6 | Editor, reframing, captions, render, QC | **done on §16.A steps 1-13 and 15; verified locally, CI not run by choice (D-071)** (D-059) | no auto face tracking, intro/outro, logo, music, translation (D-058); step 14 waits for M10, step 16 for M9; fonts licence open (D-068) |
-| 7–11 | | not started | |
+| 6 | Editor, reframing, captions, render, QC | **done on §16.A steps 1-13 and 15; merged to main (PR #3); CI not run by choice (D-071)** (D-059) | no auto face tracking, intro/outro, logo, music, translation (D-058); step 14 waits for M10, step 16 for M9; fonts licence open (D-068) |
+| 7 | YouTube + Instagram publishing | **skipped by the human's choice** (D-072) | nothing is published anywhere; M8 was built without it |
+| 8 | Automation engine, guardrails, notifications | **done, verified locally; CI not run by choice** (D-071) | no fully-automatic mode, no email, no live trigger; spend cap is checked between steps (D-078) |
+| 9 | MCP server, API tokens, confirmation, audit | **done as far as an MCP client can show; Claude Desktop itself not run; no OAuth** (D-082, D-089); verified locally, CI not run by choice | no Claude custom connector, no path import, no publish tools |
+| 10 | Retention, backup/restore, hardening, load test, docs | **done on the criteria below; §16.B (17-20) cannot pass here and is reported as SKIPPED / not built** (D-095); verified locally, CI not run by choice | transcripts/metadata retention not built; no independent security review; load numbers are for one 4-core machine |
+| 11 | Live | **done for OBS pushes (real MediaMTX, ffmpeg as the OBS stand-in); the YouTube live-link path is NOT verified against YouTube**; verified locally, CI not run by choice | no automatic highlights during a stream, no saved full recording, no RTMPS; CPU/RAM not budgeted |
 
 ## Milestone 1 verification (2026-11-27)
 Exit criteria (SPEC §15): "`docker compose up` is healthy on a clean machine; auth tests pass".
@@ -292,3 +296,197 @@ Exit criterion (SPEC §15): *"MVP acceptance (§16.A) passes."* Read as steps 1-
 
 ### Still open from earlier milestones
 PyAV/GPL licence check (D-045); repository visibility not checked; no admin UI for highlight settings; no default local model recommended (D-005); one unexplained highlight `internal_error`.
+
+## Milestone 8 verification (2026-11-27)
+Exit criterion (SPEC §15): *"Semi-auto rule runs end to end; spend cap halts the run."* Built without M7 (D-072). All verification
+below is local; CI is manual-only by the owner's choice (D-071), so no GitHub run backs it.
+
+| Check | Result | How |
+|---|---|---|
+| **Semi-auto rule runs end to end** | **PASS** | integration test: rule created, video uploaded afterwards, the rule started itself, ran highlights -> clips -> metadata -> final render with real ffmpeg, real Celery workers and Postgres, a scripted model; 2 clips each with a finished render whose quality status is not `fail`, metadata for all three platforms, one "ready for approval" notification, then approval recorded |
+| **Spend cap halts the run** | **PASS** | a priced hosted model (scripted) cost $3.00 on the highlights call; with a $1.00 daily cap the run stopped *before* the metadata call (exactly one request reached the model), said why, notified, and the settings page shows the real spend |
+| Unknown price under a cap | **PASS** | an unpriced hosted model stops the run before any call (zero requests reached it); with the cap removed the same run continues |
+| Daily clip limit | **PASS** | limit 1 with 2 wanted: 1 clip made and a note says so; the next video's run halts "daily limit reached" |
+| Duplicate prevention | **PASS** | second tick starts nothing; a second manual run of the same video is refused (409) |
+| Emergency pause | **PASS** | pausing halts the run in progress and cancels its jobs, blocks new runs and retries, resume allows retry; the banner shows the reason to every signed-in person (browser test) |
+| Failure handling | **PASS** | a model that returns garbage fails the run with the reason, notifies, and Retry completes it |
+| Owner deactivated | **PASS** | the run halts with "no longer has an active account" |
+| Access | **PASS** | viewers cannot create rules; non-members get 404; pause, caps and webhook are admin-only; notifications are private |
+| Webhook | **PASS, delivery to a real service not verified** | URL stored encrypted and shown only as a mask; internal addresses refused; delivery through a mock transport records `sent` or `failed` with a reason that never contains the URL; in the browser a test message reached the bell and the unreachable webhook was reported as failed |
+| Real recognition through a real rule (browser) | **PASS** | a manual run and a self-started run both ended `Finished` with the words in the transcript |
+| Accessibility, CSP | **PASS** | axe on the rule form, runs list, settings card and notification panel; no CSP errors |
+| Backend suite | **492 passed, 26 skipped** | ruff, ruff format, `mypy --strict app` clean; migration 0007 up/down/up and `alembic check` clean |
+| Frontend suite | **139 passed** | lint clean, production build OK |
+| Browser suite, whole, on a fresh stack | **42 passed, 1 skipped** | the skip is the 1 GB upload (needs `E2E_LARGE=1`) |
+
+### Skipped (reported, never counted as passed)
+Ollama-dependent tests, hosted-provider tests (no keys), S3 contract tests (no server), the 1 GB browser upload.
+
+### Found by the tests while building
+Two real bugs (a read of an expired object after a rollback crashed the failure path; a halted run reported the wrong step), one design
+flaw (a run with no clips was asking for approval; it now ends `completed`), an unindexed foreign key (project rule), and the spec's
+own skip check being wrong (`ffmpeg --version`) which silently skipped the first test until fixed.
+
+### Known issues and gaps (M8)
+- **No publishing, no fully-automatic mode, no email, no "live session ended" trigger** (D-072 to D-075).
+- **The spend cap is checked between steps** and can be overshot by one step (D-078). It counts all AI spend.
+- **Triggers are polled** about every 20 s (D-077).
+- **Webhook:** one attempt, no retry; DNS-rebinding window between the check and the send (D-080); never delivered to a real service here.
+- **Highlights, clips, metadata and render are not run through a rule in the container image** (D-081): they are covered by integration tests with a scripted model on the developer machine.
+- **"Approve" does nothing yet** except record the decision (D-079).
+- **Highlight length settings are global** (default 20 to 90 s) and a source shorter than that cannot be clipped by a rule; the run fails with the reason.
+- A rule's step list cannot skip *transcribe* when a source has no transcript and the step is off: it fails with "There are no highlights" or similar.
+- The ready-for-approval notification goes only to the rule's owner; failures go to the owner and every admin.
+- Not run on CI by choice (D-071). Nothing from M8 is pushed.
+
+## Milestone 9 verification (2026-11-28)
+Exit criterion (SPEC §15): *"Claude Desktop runs the MVP workflow through tools."* **Claude Desktop could not be run here.** What was
+done instead is driving every tool with the MCP SDK's own client (D-089). A person should run it once with Claude Desktop and report.
+
+| Check | Result | How |
+|---|---|---|
+| **The whole workflow through tools only** | **PASS (with the SDK client, not Claude Desktop)** | integration test over stdio: create project, check the video, transcript (kept, not redone), find highlights (scripted model), read them, make a clip, edit it (new version), choose captions and read the SRT, write metadata for 3 platforms, render, poll the job, download the MP4 from the link and **probe it with ffprobe** (h264, 1080x1080), storage and usage reports |
+| Two-step delete | **PASS** | step one deleted nothing; wrong code refused; correct code deleted; the API (not just the tool) refuses a token that skips step one; code is bound to one project and one person, single use, five minutes (each tested) |
+| Tokens and scopes | **PASS** | 24 integration tests: shown once, stored as a hash, read/write/delete each enforced and independent, the allow-list (12 sensitive endpoints refused for an admin's full-scope token), viewer's token cannot write, expired / revoked / deactivated-owner refused at once, rate limit per token, invalid input |
+| Audit | **PASS** | every call (allowed and refused) is an `audit_logs` row with the tool name; neither the token nor any part of it appears anywhere in the log |
+| Stdio and HTTP transports | **PASS** | HTTP: two callers with different tokens on one server see only their own data; no Authorization header is refused; an unknown `Host` header is refused (HTTP 421) |
+| Real container | **PASS** | `scripts/mcp_smoke.py` against the built `mcp` container: 21 tools, create, two-step delete, unknown Host refused, token revoked |
+| Browser (tokens page) | **PASS** | make, shown once with a ready configuration, usable against the real API, cannot write/reach accounts/make tokens, two-step delete, revoke stops it at once; axe clean; no CSP errors |
+| MCP package tests | **17 passed** | the exact REST call each tool makes, input validation before any request, the token never in an error |
+| Backend suite | **520 passed, 26 skipped** | ruff, ruff format, `mypy --strict app` clean (the MCP package is `mypy --strict` clean too); migration 0008 up/down/up and `alembic check` clean |
+| Frontend suite | **145 passed** | lint clean, production build OK |
+| Browser suite, whole, fresh stack | **47 passed, 2 skipped** | skips: the 1 GB upload (needs `E2E_LARGE=1`) and the highlights-reuse test (the 0.5B model returned no clips to reuse) |
+
+### Skipped (reported, never counted as passed)
+Ollama-dependent tests, hosted-provider tests (no keys), S3 contract tests (no server), the two browser tests above.
+
+### Found by the tests while building (all fixed)
+- **A Milestone 6 bug:** deleting a project that held a rendered clip failed with HTTP 500 (D-090). No earlier test deleted a whole
+  project with a render. Regression test added and shown to fail without the fix.
+- Refused calls by a valid token were not audited (only successes were): fixed.
+- The MCP server closed a REST client it had been handed (broke reuse): it now closes only what it made.
+- My transcription tool claimed an existing transcript was kept but the API still needed the speech worker: the tool now checks first.
+
+### Known issues and gaps (M9)
+- **Claude Desktop itself not run** (D-089). **No OAuth**, so no Claude custom connector, and SPEC §16.B step 20 is not verified (D-082).
+- **No `publish_clip` / `schedule_clip`** (D-084); no `publish` scope. The two-step mechanism is ready for them.
+- **No path import and no file upload through a tool** (D-083): Claude sends the person to the project page.
+- The tool name in the audit log is claimed by the caller (D-086); the token id and route are the facts. No screen shows the audit log.
+- A token's rate limit is a fixed one-minute window.
+- The remote-exposure examples (Caddy, Cloudflare Tunnel, Tailscale Funnel) in `docs/MCP.md` were **not tested**.
+- `get_storage_report` gives totals, not per-project sizes.
+- `httpx` and `httpx2` are both in the MCP image (the SDK uses `httpx2`; our client uses `httpx`).
+- Not run on CI by choice (D-071). Nothing from M8 or M9 is pushed.
+
+## Milestone 10 verification (2026-11-28)
+Exit criterion (SPEC §15): *"§16.B passes; restart persistence verified."* **§16.B cannot pass here** (D-095); the rest is below.
+
+### §16.B (extended), reported as it is
+| Step | Result |
+|---|---|
+| 17 Same workflow with a remote model provider | **SKIPPED**: needs a hosted-model key. The provider code is covered by tests against a scripted server, but no real hosted provider was called. |
+| 18 YouTube publish with approval | **Not built** (Milestone 7 skipped, D-072) |
+| 19 Instagram Reel publish with approval | **Not built** (Milestone 7 skipped, D-072) |
+| 20 Workflow through a remote MCP connector over HTTPS | **Not built / unverified**: needs OAuth (D-082) |
+
+### §16.A steps this milestone owns
+| Check | Result | How |
+|---|---|---|
+| **14 Retention dry run and cleanup respect leases** | **PASS** | 13 integration tests with real files and a real database: off by default; a dry run changes nothing (files, rows, audit); expired files go to the trash (still on disk, no longer served, the video says its files were removed, work needing them is refused); restore brings them back; after the trash period files and rows are gone but the video keeps its transcript; files leased by a queued job are skipped and reported, and free again when the job ends; a lapsed lease does not pin a file; per-project override; failed-job debris never touches the upload; orphan sweep keeps young files; quota warns once per level. **Mutation-checked**: removing the lease protection and the on/off switch each made the intended test fail. |
+| **15 Restart persistence** | **PASS** | every container restarted: same totals (11 projects, 25 videos, 6 clips, same storage bytes), same sign-in, all healthy |
+| Backup and restore | **PASS** | `scripts/restore_test.py` on the hardened stack: real project, uploaded and processed video, clip; backup; database, queue and media volumes **deleted**; fresh empty stack (checked); restore; same password signs in; project, video and clip back; **the video's bytes identical (sha256)**; totals match (10 projects, 24 videos, 6 clips; the run before it, 101 stored files); **a new video uploads and processes afterwards**; restore refuses without `--yes`; a corrupted backup is refused and changes nothing. `make backup` refuses while a job runs and can leave out media. |
+
+### Hardening
+| Check | Result | How |
+|---|---|---|
+| Every API operation classified and enforced | **PASS** | 5 matrix tests over all operations in the live OpenAPI: exactly 9 open to anyone, exactly 40 administrator-only, none crash; a signed-in stranger gets 403/404 on all 57 operations naming a project, video, clip, highlight, rule, run, job or token, with real ids and valid bodies; a viewer (and an editor who is only a project viewer) can read but change nothing. **Mutation-checked**: making everyone an owner, and ignoring the project role for writes, each failed the intended test. |
+| Containers | **PASS** | verified on running containers: no capabilities, no new privileges, read-only root (writes to `/app` and `/etc` refused), non-root, process cap; the whole browser suite and the restore test pass on this stack |
+| Headers, CORS, cookies, storage | **PASS** | browser tests: security headers on the app and the API, no nginx version, docs not published, no cross-origin access, refresh cookie httpOnly/SameSite=Strict/path-scoped, no credential in page storage |
+| Dependency audit | **PASS (snapshot)** | `pip-audit` (backend with the speech extra, MCP package), `npm audit` (app production dependencies, test tooling): no known vulnerabilities on 2026-11-28 |
+| Secrets in the repository and in logs | **PASS after fixes** | `scripts/check_secrets.py --logs`: 0 findings in 380 files and 2,797 log lines after the full browser suite. It first **found 73 log lines holding live signed media links and WebSocket tickets** (fixed, D-096). |
+| Secret scanner and log redaction | **PASS** | unit tests: each pattern finds a real-looking secret and leaves ordinary text alone; redaction applies to messages, tracebacks and uvicorn's own loggers |
+
+### Load test (`scripts/loadtest.py`), measured on this machine only
+Machine: 4 CPUs, 15.7 GiB RAM, Linux 6.18, Docker 29.9.3, everything (including the load generator) on the same machine, single API process.
+The API's per-IP rate limit was raised on the test stack (otherwise it answers 429; with the default 600 a minute it rejected ~13,000
+requests in 15 s, which shows the limiter works but measures nothing else).
+
+| Test | Result |
+|---|---|
+| 8 videos of 6 s, 640x360, uploaded at once, processed by the real workers | all 8 ready; first at 10.1 s, median 11.1 s, last 11.6 s (about 41 a minute). This is validation, a playable copy and a waveform: **no transcription**, which is far slower. |
+| Reads, mix of 7 requests, 1 user | 93 answered/s; p50 9 ms, p95 18 ms, p99 29 ms |
+| 4 users | 131/s; p50 28 ms, p95 53 ms, p99 81 ms |
+| 16 users | 133/s; p50 109 ms, p95 216 ms, p99 298 ms |
+| 32 users | 140/s; p50 188 ms, p95 497 ms, p99 706 ms, max 1.2 s |
+
+Reading it: the API stops gaining throughput at about 130-140 requests a second (one process); more users only wait longer. **None
+of this is a capacity plan**: a different machine, a shared load generator, video sizes and transcription would all change it. Nothing was
+tested above 32 users, with long videos, with a GPU, or over many hours.
+
+### Documentation
+`docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`, `docs/CONFIGURATION.md` and `docs/openapi.json` (both generated from the code by
+`scripts/gen_docs.py`), `docs/MCP.md` (earlier), `SECURITY.md` rewritten to what is actually checked, architecture section 22.
+
+### Suites
+Backend **586 passed, 26 skipped** (ruff, ruff format, `mypy --strict app` clean; migration 0009 up/down/up and `alembic check` clean).
+Frontend **152 passed** (lint clean, build OK). MCP package **17 passed**. Browser suite, whole, fresh hardened stack:
+**57 passed, 2 skipped** (the 1 GB upload needs `E2E_LARGE=1`; the highlights-reuse test skips when the 0.5B model returns no clips).
+Skipped backend tests: Ollama, hosted-provider keys, S3 server.
+
+### Found by the tests while building (all fixed)
+- **A real upgrade bug:** rebuilding only the API (what `make up` does after `git pull`) left nginx answering **502** until restarted,
+  because it resolved `api` once at start. nginx now re-resolves; verified by recreating only the API.
+- 73 log lines held live signed links and tickets (D-096).
+- The hardening itself broke the first backup script (root without capabilities cannot read files owned by the app); the backup and
+  restore now run as the app user and stream the archive (the restore test caught it).
+- Job leases were left behind after a job ended (an older test caught it): now released (D-099).
+- The load test first measured the rate limiter instead of the API; the script now reports only answered requests and says when the limiter interfered.
+
+### Known issues and gaps (M10)
+- **Not built:** retention of transcripts and titles (D-093); a screen for a project's own lifetimes (API only); an audit-log screen;
+  encrypted backups; scheduled backups (run `make backup` yourself or from cron); email notifications.
+- **No independent security review**, no fuzzing beyond ffprobe validation (D-098). nginx's error log can print a signed link (D-096).
+- **Load numbers are from one 4-core machine** with the generator on it; nothing above 32 concurrent users; no transcription under load.
+- A backup taken while jobs run is refused unless forced; a forced one may hold a half-written file.
+- Restore replaces everything; there is no partial restore of a single project.
+- Not run on CI by choice (D-071). Nothing from M8, M9 or M10 is pushed.
+
+## Milestone 11 verification (2026-11-29)
+Exit criterion (SPEC §15): *"A live YouTube link and an OBS push each produce a clip while the stream is running."*
+**The OBS half is verified with a stand-in; the YouTube half is NOT verified against YouTube** (D-100, D-107).
+
+| Check | Result | How |
+|---|---|---|
+| OBS-style push produces a clip while streaming | **PASS (stand-in)** | integration test: real MediaMTX container, ffmpeg pushing RTMP, real live worker, real Celery worker; a 15 s cut is a ready video while the pusher is still running; then end; cut still works from the buffer; ended session refuses new publishers. **Real OBS was not run.** |
+| Same, in a browser on the real compose stack | **PASS (stand-in)** | `e2e/tests/zz-live.spec.ts`: key shown once, status goes live, live transcript shows "quick brown" from espeak speech, "Last 30 seconds" makes a ready video with the stream still running, session ends; axe A/AA clean on 3 pages, no CSP errors. |
+| Wrong key, unknown session, ended session, reader credentials | **PASS** | integration + 45 unit tests on `authorise` |
+| Reconnect inside the grace period continues (new epoch folder), after it the session ends | **PASS** | integration test (grace 8 s) |
+| Capacity limit (`LIVE_MAX_SESSIONS`), callback refuses proxy headers | **PASS** | integration test |
+| Live link through yt-dlp | **PARTLY**: recorder run in the real ingest image against a **local** HLS live stream produced segments with correct times. The pytest version of this is **SKIPPED** here (yt-dlp is not in the test venv). | manual run, not a committed test |
+| **Live link against real YouTube** | **SKIPPED / NOT VERIFIED** | needs a real live stream and outbound YouTube access; the UI labels the path "not verified against YouTube" |
+| Security matrix with the new routes | **PASS** | `/live/auth` listed public (answers 403 on refusal), cut/create bodies added |
+| Secrets in repo and logs | **PASS** | `check_secrets.py --logs`: 0 findings; targeted grep found no stream key and no worker read password in any container log |
+| Backup/restore still works | **PASS** | `scripts/restore_test.py` on the stack with the live profile |
+
+### Suites
+Backend **634 passed, 28 skipped** (ruff, ruff format, `mypy --strict app` clean; migration 0010 up/down/up and `alembic check` clean).
+Frontend **161 passed** (lint clean, build OK). MCP package **17 passed**. Browser: the new live test plus first-run and transcription ran on a fresh
+stack (**12 run: 11 passed, then the live test passed on its own after I fixed a test-side `ffmpeg --version` check that had made it skip**). **The
+whole browser suite was not rerun end to end after M11.** New backend skips: link-through-yt-dlp (no yt-dlp in the venv), real YouTube.
+
+### Found by the tests while building (all fixed)
+- Cut stage reported `buffer_gone`: my test pointed the worker and the cut at different folders.
+- The auth callback raised on a client that hung up mid-request (500 in the log); now answers 400.
+- A 401 on refusal made the security matrix treat the callback as protected; now 403.
+- The viewer test caught `POST /projects/{id}/live` with an empty body reaching validation before the permission check in my matrix bodies; added valid bodies.
+- MediaMTX's MoQ server tried to write a TLS key into the read-only root; switched off.
+- The live e2e skipped silently because ffmpeg wants `-version`, not `--version`.
+
+### Known issues and gaps (M11)
+- **YouTube live links unverified.** Link sessions do not reconnect; a link that fails is reported with yt-dlp's classification only.
+- **No automatic highlight suggestions during a stream; the whole stream is not saved; no RTMPS** (RTMP is unencrypted).
+- CPU, RAM and GPU are not budgeted: only the session count is. Disk use per hour of stream is an estimate from the bitrate, not measured.
+- The worker's read password is on ffmpeg's command line inside the live-worker container (visible to processes in that container only).
+- The live transcript uses the `tiny` model by default and was checked on generated speech only; it can fall behind and skip ahead (it says so).
+- A cut longer than 30 minutes is refused; a cut across a reconnect contains a gap and says so.
+- Not run on CI by choice (D-071). **Nothing from M8–M11 is pushed.**

@@ -1,0 +1,25 @@
+# MediaMTX for OpenClipper live sessions (docs/ARCHITECTURE.md §23). Only RTMP in (from OBS) and RTSP out (to the
+# live worker, inside the private network). Every publish and read is approved by the API: see D-101.
+logLevel: warn
+api: yes
+apiAddress: :9997
+metrics: no
+pprof: no
+playback: no
+hls: no
+webrtc: no
+srt: no
+moq: no
+rtmp: yes
+rtmpAddress: :1935
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp]
+authMethod: http
+authHTTPAddress: http://api:8000/api/v1/live/auth
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+paths:
+  all_others:

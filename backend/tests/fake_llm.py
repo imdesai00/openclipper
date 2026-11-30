@@ -7,6 +7,7 @@ import http.server
 import json
 import threading
 from collections import deque
+from collections.abc import Callable
 from typing import Any
 
 
@@ -17,6 +18,8 @@ class FakeLLM:
         self.default: tuple[int, Any, dict[str, str]] = (200, self.chat_body("ok"), {})
         self.models: list[dict[str, Any]] = [{"id": "fake-model"}]
         self.echo_auth_in_errors = False
+        # Optional: decide the answer from the request itself (one server answering several tasks differently).
+        self.responder: Callable[[dict[str, Any]], tuple[int, Any, dict[str, str]]] | None = None
         outer = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -53,7 +56,10 @@ class FakeLLM:
 
             def do_POST(self) -> None:  # noqa: N802
                 rec = self._record()
-                status, body, headers = outer.script.popleft() if outer.script else outer.default
+                if outer.responder is not None:
+                    status, body, headers = outer.responder(rec)
+                else:
+                    status, body, headers = outer.script.popleft() if outer.script else outer.default
                 if status >= 400 and outer.echo_auth_in_errors:
                     body = {"error": {"message": f"bad request, you sent Authorization: {rec['auth']}"}}
                 self._reply(status, body, headers)

@@ -81,7 +81,9 @@ class S3CompatibleStorage:
     def stat(self, key: str) -> ObjectStat | None:
         validate_key(key)
         try:
-            return ObjectStat(size=int(self._c.head_object(Bucket=self.bucket, Key=key)["ContentLength"]))
+            head = self._c.head_object(Bucket=self.bucket, Key=key)
+            lm = head.get("LastModified")
+            return ObjectStat(size=int(head["ContentLength"]), modified=lm.timestamp() if lm else None)
         except ClientError as exc:
             if exc.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return None

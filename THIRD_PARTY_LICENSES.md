@@ -15,6 +15,7 @@ None. Every runtime dependency below either matched a permissive license pattern
 | ffmpeg / ffprobe (Debian package inside the backend image) | GPL-2.0-or-later (Debian builds include x264 and other GPL parts) | Run as a separate process through an argument list; never linked into OpenClipper's code, so it does not change our license. Anyone redistributing the image must honour the GPL for that package. |
 | yt-dlp (optional `ingest` image only) | Unlicense | Downloads from sites may break their terms of service, see README |
 | Deno (optional `ingest` image only) | MIT | JavaScript runtime that yt-dlp needs for YouTube |
+| MediaMTX 1.21.4 (optional `live` profile, image `bluenviron/mediamtx`) | MIT | Separate container that receives the RTMP push; only talks to OpenClipper over HTTP and RTSP. Not modified, not linked |
 | chrislusf/seaweedfs:4.55 (CI and the planned `s3` profile) | Apache-2.0 | Used for the S3 contract tests |
 | ollama/ollama:0.40.18 | MIT | Runs local models. **Model weights are not part of OpenClipper and carry their own licenses** (for example Llama and Gemma have custom terms; Qwen 2.5 small models are Apache-2.0). Whoever downloads a model accepts its license. |
 | Whisper model weights (downloaded at runtime, not shipped) | MIT | the Systran faster-whisper tiny, base and small model cards list `license:mit` (checked 2026-11-27); the original OpenAI Whisper repository is MIT. Other models in the list (medium, large-v3, distil-large-v3) were not individually checked: check a model's card before using it commercially. |
@@ -37,6 +38,7 @@ Vitest (MIT), ESLint (MIT), Ruff (MIT), mypy (MIT), pytest (MIT).
 | argon2-cffi | 25.1.0 | MIT |  |
 | argon2-cffi-bindings | 26.2.0 | MIT |  |
 | asyncpg | 0.32.0 | Apache-2.0 |  |
+| attrs | 26.1.0 | MIT |  |
 | av | 16.1.0 | BSD-3-Clause | REVIEWED: BSD-3-Clause for PyAV itself, BUT the wheel bundles FFmpeg libraries built with libx264/libx265 and --enable-version3 (GPL-3.0-or-later components). Used only because faster-whisper imports it; we never call it. Whoever redistributes the openclipper-asr image must honour the GPL for those libraries. |
 | billiard | 4.3.2 | BSD |  |
 | boto3 | 1.44.12 | Apache-2.0 |  |
@@ -68,9 +70,13 @@ Vitest (MIT), ESLint (MIT), Ruff (MIT), mypy (MIT), pytest (MIT).
 | huggingface-hub | 2.5.0 | Apache-2.0 |  |
 | idna | 3.20 | BSD-3-Clause |  |
 | jmespath | 1.1.0 | MIT |  |
+| jsonschema | 4.26.0 | MIT |  |
+| jsonschema-specifications | 2025.9.1 | MIT |  |
 | kombu | 5.7.0 | BSD-3-Clause |  |
 | mako | 1.4.3 | MIT |  |
 | markupsafe | 3.0.4 | BSD-3-Clause |  |
+| mcp | 2.3.0 | MIT |  |
+| mcp-types | 2.3.0 | MIT |  |
 | numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |  |
 | onnxruntime | 1.32.0 | MIT License |  |
 | opentelemetry-api | 1.45.2 | Apache-2.0 |  |
@@ -84,11 +90,15 @@ Vitest (MIT), ESLint (MIT), Ruff (MIT), mypy (MIT), pytest (MIT).
 | pyjwt | 2.15.1 | MIT |  |
 | python-dateutil | 2.9.0.post0 | Dual License | REVIEWED: Apache-2.0 / BSD dual (license file checked) |
 | python-dotenv | 1.2.4 | BSD-3-Clause |  |
+| python-multipart | 0.0.34 | Apache-2.0 |  |
 | pyyaml | 6.0.4 | MIT |  |
 | redis | 8.2.0 | MIT |  |
+| referencing | 0.37.0 | MIT |  |
+| rpds-py | 2026.9.1 | MIT |  |
 | s3transfer | 0.19.3 | Apache License 2.0 |  |
 | six | 1.17.0 | MIT |  |
 | sqlalchemy | 2.1.9 | MIT |  |
+| sse-starlette | 3.7.1 | BSD-3-Clause |  |
 | starlette | 1.10.0 | BSD-3-Clause |  |
 | tokenizers | 0.23.3 | UNKNOWN | REVIEWED: Apache-2.0 (OSI classifier; metadata has no license field; Rust dependencies in the wheel's SBOM are MIT/Apache/BSD/Unlicense/Zlib expressions) |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT | REVIEWED: MIT with MPL-2.0 for some files (LICENCE file checked); MPL is file-level and tqdm is used unmodified |

@@ -1,3 +1,4 @@
+import { AutomationSettingsSection } from './automation.section';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 
@@ -9,7 +10,7 @@ import { languageName } from '../sources/transcript.section';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [ReactiveFormsModule, FormsModule],
+  imports: [ReactiveFormsModule, FormsModule, AutomationSettingsSection],
   template: `
     <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
 
@@ -172,6 +173,8 @@ import { languageName } from '../sources/transcript.section';
         <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">Loading…</p>
       }
     </section>
+
+    <app-automation-settings />
   `,
 })
 export class SettingsPage implements OnInit {

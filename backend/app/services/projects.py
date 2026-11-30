@@ -3,11 +3,11 @@ from __future__ import annotations
 import logging
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.db.models import MediaAsset, Project, ProjectMember, Upload, User, VideoSource
+from app.db.models import Clip, ClipRender, ClipVersion, MediaAsset, Project, ProjectMember, Upload, User, VideoSource
 from app.errors import AppError, conflict, forbidden, not_found
 from app.ports.storage import StorageBackend
 from app.services import audit, jobs
@@ -120,6 +120,12 @@ async def delete_project(
         details={"name": project.name, "assets": len(keys)},
         ip=ip,
     )
+    # Clips first, renders before them. Left to the database cascade, removing a rendered clip's assets nulls the
+    # render's asset columns after its version is already gone, and that update fails the version foreign key
+    # (a 500 in practice).
+    versions = select(ClipVersion.id).join(Clip, Clip.id == ClipVersion.clip_id).where(Clip.project_id == project_id)
+    await session.execute(delete(ClipRender).where(ClipRender.clip_version_id.in_(versions)))
+    await session.execute(delete(Clip).where(Clip.project_id == project_id))
     await session.delete(project)  # cascades to sources, assets rows, jobs, uploads
     await session.commit()
     from pathlib import Path
