@@ -1,22 +1,90 @@
 # OpenClipper
 
-Self-hosted, open-source AI video clipping: long recordings → short captioned clips, fully local
-(faster-whisper + Ollama) or with your own API keys, drivable from Claude via MCP.
+Self-hosted, open-source AI video clipping. Give it a long recording (an upload, a link, or a live stream) and it helps you turn
+it into short, captioned clips: it transcribes the speech on your own machine, suggests highlights, lets you trim, reframe and caption
+each clip, and renders an MP4. It runs fully local (faster-whisper + Ollama) or with your own API keys, and Claude can drive it
+through MCP. **Nothing is published anywhere: there is no YouTube or Instagram posting (deliberately not built).**
 
-> **Status: Milestone 11 of 11 (Milestone 7, publishing, is deliberately not built).** What works today: setup wizard, invite-only users, projects, resumable video
-> uploads (multi-GB, survive dropped connections), direct video links, a browser-playable proxy, waveform and
-> thumbnail, live progress, and an AI settings page (local models through the included Ollama, or your own API keys, with encrypted keys, usage and cost tracking), and **transcription** (local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export; audio-only files work too). and **highlight detection** (a language model of your choice suggests clips; each clip is a real stretch of the transcript, with scene cuts and audio energy as extra signals). and a **clip editor** (trim, 9:16 / 1:1 / 16:9 with a manual crop box and pan keyframes, burned-in captions from one template, a real render with loudness normalisation and automatic quality checks, MP4 download, titles and descriptions per platform). and **automation** (rules that transcribe, find highlights, make clips, write titles and render by themselves, then wait for your approval; spend limits, a daily clip limit, an emergency pause, in-app notifications and an optional webhook). and an **MCP server** so Claude can run the workflow for you with a scoped API token (stdio and HTTP; see [`docs/MCP.md`](docs/MCP.md)). Storage cleanup (off until you switch it on, with a trash and restore), backup and restore, and hardened containers are in. **There is no publishing, no OAuth for Claude custom connectors, no automatic face tracking, no intro/outro, logo or music, and no translation yet.**
-> Progress and known gaps: [`docs/PROGRESS.md`](docs/PROGRESS.md).
+> **Status:** pre-release. Milestones 0-6 and 8-11 are built and tested; Milestone 7 (publishing) was skipped by choice.
+> Several things are **not verified** (real YouTube live links, real OBS, hosted AI providers, Claude Desktop). The full,
+> honest list is in [`docs/PROGRESS.md`](docs/PROGRESS.md). Nothing has had an independent security review.
+
+## What it does
+| Area | What you get |
+|---|---|
+| Videos | Invite-only users and roles; projects; resumable uploads of multi-GB files; direct video links; a browser-playable copy, waveform and thumbnail |
+| Transcription | Local speech recognition with word timings, an editable transcript with version history, SRT/VTT/TXT export |
+| Highlights | A language model you choose points at stretches of the real transcript; scene cuts and audio energy as extra signals |
+| Clips | Trim, 9:16 / 1:1 / 16:9 with crop box and pan keyframes, burned-in captions, loudness normalisation, automatic quality checks, MP4 download |
+| Automation | Rules that transcribe, find highlights, make clips, write titles and render, then **stop for your approval** |
+| Claude (MCP) | API tokens with scopes and an MCP server for Claude |
+| Live (optional) | OBS push (RTMP) or a live link recorded into a rolling buffer, a live transcript, and clips cut while the stream runs |
+| Operations | Storage retention with trash and restore, backup and restore scripts, hardened containers, secrets scanning, load-test script |
+
+## How it works
+```
+ browser (Angular app)
+      |  HTTPS
+   nginx  ----------------------------------------------+
+      |  /api, /ws                                        |  static app
+     API (FastAPI)  --- enqueue job, return job_id ---> Valkey (Redis) queues
+      |                                                   |
+  Postgres 16                       +---------------------+-----------------------+
+  (users, projects, jobs,           |          |           |            |         |
+   transcripts, clips: metadata     media      asr         llm          default   ingest / live (optional)
+   only, never video bytes)         ffmpeg     faster-     highlights,  beat,     yt-dlp, MediaMTX + live worker
+                                    ffprobe    whisper     titles       notify
+                                    |           |           |
+                                    +-- shared data volume (/data): uploads, proxies, renders, live buffer
+```
+1. **Add a video.** An upload (resumable), a link, or a live-stream cut becomes a *source*. A pipeline of small stages runs on it, one Celery
+   task per stage (check the file, make a playable copy, draw the waveform, make a thumbnail). Each stage is idempotent and checkpointed, so a
+   crash or restart resumes instead of redoing everything.
+2. **Transcribe.** The speech worker runs faster-whisper locally and stores segments with word timings. Edits become new versions; nothing is overwritten.
+3. **Find highlights.** The model you pick under **AI** only *points at* transcript segments. The times and quoted text always come from your stored
+   transcript, so a clip can never contain words that were not said; anything the model invents is dropped and counted.
+4. **Make clips.** Each save is an immutable version. One caption template is compiled to CSS for the editor preview and to ASS for the render, so
+   they stay in step. The render is one ffmpeg run (crop, burned-in captions, loudness to -14 LUFS), followed by automatic quality checks.
+5. **Automate and drive from Claude.** Rules chain the steps and stop for your approval. API tokens let Claude act as you, with only the
+   permissions you tick; deleting a project always takes two steps and every call is audited.
+6. **Live.** MediaMTX receives the RTMP push and asks the API on every connection whether the stream key is valid. The live worker records
+   6-second pieces into a rolling buffer, feeds audio to speech recognition for a live transcript, and a "cut" turns a range into an ordinary
+   video that goes through the same pipeline. The whole stream is not saved, only what you cut.
+
+Design rules: domain and services never import platform SDKs (adapters implement ports); routers, tasks and the MCP server are thin over one
+service layer; no heavy work in HTTP handlers; no binary media in Postgres; secrets never reach the browser, logs or git (credentials are
+encrypted with AES-GCM and the app refuses to start without its keys). Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Requirements
+Docker with Compose v2. Disk: the images alone are about 12 GB (measured on this build; the included Ollama image is 8.5 GB of that),
+so plan for 15 GB or more before any speech or language models. RAM: 8 GB or more is a sensible minimum, but memory use was **not
+measured**. The first build is slow; speech models are downloaded on demand from **Settings**. A GPU is not required and was never tested.
 
 ## Quick start (CPU-only, no accounts needed)
 ```bash
-git clone <this repo> && cd openclipper
+git clone https://github.com/imdesai00/openclipper && cd openclipper
 make up            # creates .env with fresh secrets, builds, starts, waits until every service is healthy
 ```
-Open <http://localhost:8080> and create the admin account. Back up `APP_ENCRYPTION_KEY` from `.env`.
+Open <http://localhost:8080>. There is **no default login**: the first visit shows a setup wizard where you create the admin account.
+Back up `APP_ENCRYPTION_KEY` from `.env` (losing it makes stored credentials unrecoverable).
+
+Then, in this order: **Settings** (download a speech model, for example `tiny`), create a project, upload a short video with speech,
+press **Transcribe**, then **Find highlights** (add a model under **AI** first), then open a clip in the editor and render it.
 
 For anything other than `localhost`, serve it over HTTPS and set `COOKIE_SECURE=true` in `.env`.
 Behind a TLS-inspecting proxy, pass your CA to the build with `docker build --secret id=extra_ca,src=ca.pem`.
+Optional extras: `--profile live` (live streams), `--profile ingest` (link downloads), `--profile mcp` (MCP over HTTP).
+All settings: [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md).
+
+## Development and tests
+Full instructions (the backend tests need a real Postgres, Redis and ffmpeg, with no mocks in the integration tier): [`CONTRIBUTING.md`](CONTRIBUTING.md).
+```bash
+cd backend && uv sync --extra asr && uv run pytest -q
+cd frontend && npm ci && npm run lint && npx ng test --watch=false && npm run build
+make up && cd e2e && npm ci && E2E_BASE_URL=http://127.0.0.1:8080 npx playwright test   # needs a FRESH stack
+```
+Tests that need third-party credentials or tools are reported as SKIPPED, never as passed. CI is a manual workflow only
+(`workflow_dispatch`); nothing runs on push.
 
 ## AI models
 Open **AI** in the sidebar, add *Ollama (included)*, download a model, and pick it for each job. Nothing is sent to an
